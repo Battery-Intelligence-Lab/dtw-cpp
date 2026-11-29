@@ -1,0 +1,15 @@
+# Overlay config for the `develop` branch docs deployed at /dtw-cpp/dev/.
+# Used via: hugo --minify --config hugo.toml,hugo.dev.toml
+baseURL = "https://battery-intelligence-lab.github.io/dtw-cpp/dev/"
+
+[params]
+  version = "develop"
+  edit_branch = "develop"
+
+  [[params.versions]]
+    name = "main (v2.0.0)"
+    url = "https://battery-intelligence-lab.github.io/dtw-cpp/"
+  [[params.versions]]
+    name = "develop"
+    url = "https://battery-intelligence-lab.github.io/dtw-cpp/dev/"
+    current = true

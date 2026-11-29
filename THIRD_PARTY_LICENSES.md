@@ -41,7 +41,7 @@ when `DTWC_BENCHMARK_PMU=ON` — a bare-metal Linux benchmarking build, never a 
 CPMLicenses.cmake (MIT), which is a fetched build-time CMake helper; Apache Arrow C++
 (Apache-2.0), which is opt-in and linked only if a user builds against their own installation; and
 Gurobi, which is proprietary, supplied by the user under their own licence, and never bundled.
-Website documentation assets (Hugo RTD theme `bil-hugo-rtd-theme` MIT, Pagefind search indexer MIT, Lato OFL-1.1, Roboto Slab Apache-2.0, Doxygen Awesome MIT, GitHub Corners MIT)
+Website documentation assets (Hugo RTD theme `bil-hugo-rtd-theme` BSD-3-Clause, Pagefind search indexer MIT, Lato OFL-1.1, Roboto Slab Apache-2.0, Doxygen Awesome MIT, GitHub Corners MIT)
 carry their own licence files and notices under `docs/` or are fetched at documentation-build time.
 
 **Note on the OpenMP runtime.** On Windows, which ships no OpenMP runtime, the wheels and the

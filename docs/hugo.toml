@@ -19,6 +19,15 @@ languageCode = "en"
   math_globally = true
   site_author = "DTWC++ authors"
 
+  # Version switcher dropdown (hugo.dev.toml overrides current/edit_branch for /dev/).
+  [[params.versions]]
+    name = "main (v2.0.0)"
+    url = "https://battery-intelligence-lab.github.io/dtw-cpp/"
+    current = true
+  [[params.versions]]
+    name = "develop"
+    url = "https://battery-intelligence-lab.github.io/dtw-cpp/dev/"
+
 [markup]
   [markup.highlight]
     style = "github"
