@@ -1,10 +1,11 @@
-## @UCR_tslearn.py
+## @file UCR_tslearn.py
+## @brief Benchmark tslearn TimeSeriesKMeans clustering runtime and memory across UCR datasets.
+## @author Rebecca Perriment
+## @author Volkan Kumtepeli
+## @date 02 Dec 2022
+
 # This script is used for testing timings and memory allocation of the TSlearn clustering package using k-means.
 # It reads time series data, performs clustering using TimeSeriesKMeans, and records the time and memory usage for each operation.
-#
-# @author Rebecca Perriment
-# @date 02 Dec 2022
-#
 
 import pandas as pd
 import glob
