@@ -8,7 +8,7 @@ on:
 jobs:
   build-and-test:
     name: Ubuntu unit ${{matrix.CC}}${{ matrix.sanitizer == true && ' (ASan+UBSan)' || '' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -22,12 +22,15 @@ jobs:
           - CC: clang-14
             CXX: clang++-14
             compiler: clang-14 libomp-14-dev
+            os: ubuntu-24.04
           - CC: clang-15
             CXX: clang++-15
             compiler: clang-15 libomp-15-dev
+            os: ubuntu-24.04
           - CC: clang-16
             CXX: clang++-16
             compiler: clang-16 libomp-16-dev
+            os: ubuntu-24.04
           - CC: clang-17
             CXX: clang++-17
             compiler: clang-17 libomp-17-dev
@@ -50,8 +53,10 @@ jobs:
       - name: cmake configure
         run: |
           if [ "${{ matrix.sanitizer }}" = "true" ]; then
-            cmake .. -DCMAKE_BUILD_TYPE=Debug -DDTWC_BUILD_TESTING=ON \
-              -DDTWC_ENABLE_SANITIZER_ADDRESS=ON -DDTWC_ENABLE_SANITIZER_UNDEFINED=ON
+            cmake .. -DCMAKE_BUILD_TYPE=RelWithDebInfo -DDTWC_ENABLE_IPO=OFF -DDTWC_BUILD_TESTING=ON \
+              -DDTWC_ENABLE_SANITIZER_ADDRESS=ON -DDTWC_ENABLE_SANITIZER_UNDEFINED=ON \
+              -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O1 -g -fno-omit-frame-pointer" \
+              -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O1 -g -fno-omit-frame-pointer"
           else
             cmake .. -DCMAKE_BUILD_TYPE=Debug -DDTWC_BUILD_TESTING=ON
           fi
@@ -68,7 +73,12 @@ jobs:
       # -fno-sanitize-recover, whose abort handlers never consult the suppressions (.github/ubsan.supp). Only the
       # sanitized build reads UBSAN_OPTIONS.
       - name: cmake test
-        run: ctest -j2 -C Debug --output-on-failure
+        run: |
+          if [ "${{ matrix.sanitizer }}" = "true" ]; then
+            ctest -j2 -C RelWithDebInfo --output-on-failure
+          else
+            ctest -j2 -C Debug --output-on-failure
+          fi
         working-directory: build_dir
         env:
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1:suppressions=${{ github.workspace }}/.github/ubsan.supp
@@ -117,7 +127,7 @@ jobs:
           sudo apt install -y -V ca-certificates lsb-release wget
           bootstrap=apache-arrow-apt-source-latest-noble.deb
           wget "https://packages.apache.org/artifactory/arrow/ubuntu/${bootstrap}"
-          echo "5b6bee96ebbda57bc4dbb2dd262b1ecd7aebb63dbc47733e3f1a32ad8148ed81  ${bootstrap}" \
+          echo "72dc6adc218237e61b49cd73056ede68860fe525e1ed766a237d6a3e16933a80  ${bootstrap}" \
             | sha256sum --check -
           sudo apt install -y -V "./${bootstrap}"
           sudo apt update
@@ -181,6 +191,7 @@ jobs:
         run: |
           emcmake cmake -S . -B build_wasm -GNinja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DDTWC_ENABLE_IPO=OFF \
             -DDTWC_ALLOW_SEQUENTIAL=ON \
             -DDTWC_BUILD_TESTING=OFF \
             -DDTWC_ENABLE_HIGHS=OFF \

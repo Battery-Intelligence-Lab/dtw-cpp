@@ -27,15 +27,19 @@ if [[ $# -ne 1 ]]; then
     echo "usage: $0 <dir>" >&2
     exit 2
 fi
-mkdir -p "$1"
+DEST="$1"
+if command -v cygpath >/dev/null 2>&1; then
+    DEST="$(cygpath -u "$1")"
+fi
+mkdir -p "${DEST}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 
 curl -fsSL --retry 5 --retry-all-errors -o "${WORK}/${ASSET}" "${LLVM_URL}"
 echo "${LLVM_SHA256}  ${WORK}/${ASSET}" | sha256sum -c -
 # --force-local: a drive letter's colon is not a remote host.
-tar --force-local -xJf "${WORK}/${ASSET}" -C "$1" --strip-components=1
+tar --force-local -xJf "${WORK}/${ASSET}" -C "${DEST}" --strip-components=1
 
 # What the build takes from the release; a missing one stops here.
-ls -l "$1/bin/clang-cl.exe" "$1/bin/lld-link.exe" "$1/bin/libomp.dll" "$1/lib/libomp.lib"
-"$1/bin/clang-cl.exe" --version
+ls -l "${DEST}/bin/clang-cl.exe" "${DEST}/bin/lld-link.exe" "${DEST}/bin/libomp.dll" "${DEST}/lib/libomp.lib"
+"${DEST}/bin/clang-cl.exe" --version

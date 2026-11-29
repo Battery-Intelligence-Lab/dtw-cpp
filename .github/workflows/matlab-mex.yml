@@ -11,6 +11,7 @@ on:
 jobs:
   mex:
     name: MEX on ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -24,6 +25,28 @@ jobs:
         uses: matlab-actions/setup-matlab@a0180c939fb1a28de13f44f7b778b912384ced1f # v3.0.1
         with:
           release: R2024b
+
+      - name: Install Linux GCC 12 (MATLAB R2024b ABI)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y gcc-12 g++-12
+          {
+            echo "CC=gcc-12"
+            echo "CXX=g++-12"
+          } >> "$GITHUB_ENV"
+
+      - name: LLVM for clang-cl (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          bash scripts/fetch_llvm_windows.sh "$RUNNER_TEMP/llvm"
+          llvm="$(cygpath -m "$RUNNER_TEMP/llvm")"
+          {
+            echo "CC=$llvm/bin/clang-cl.exe"
+            echo "CXX=$llvm/bin/clang-cl.exe"
+            echo "RC=$llvm/bin/llvm-rc.exe"
+            echo "CMAKE_GENERATOR=Ninja"
+          } >> "$GITHUB_ENV"
 
       - name: Install macOS OpenMP runtime
         if: runner.os == 'macOS'
@@ -48,6 +71,8 @@ jobs:
       # assertSuccess does not fail on a filtered case, so the command asserts they ran and passed.
       - name: Run complete MATLAB contract and OpenMP gate
         uses: matlab-actions/run-command@bcd446a219949c24051c1d04a4b4e0274c42f23b # v3
+        env:
+          OMP_NUM_THREADS: '2'
         with:
           command: >-
             addpath(fullfile(pwd,'bindings','matlab'));
@@ -67,6 +92,8 @@ jobs:
             DTWC_QUICKSTART_CSV=fullfile(pwd,'tests','conformance','data','conformance_series.csv');
             run(fullfile(pwd,'docs','examples','quickstart.m'));
             p=dtwc_mex('test_parallelisation');
+            fprintf('OMP_NUM_THREADS=%s maxNumCompThreads=%d\n', getenv('OMP_NUM_THREADS'), maxNumCompThreads);
+            disp(p);
             assert(p.available && p.pass && p.threads_engaged>=2);
 
       - name: Stage MEX binary and third-party license notices

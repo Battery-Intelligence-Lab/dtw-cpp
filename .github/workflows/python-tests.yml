@@ -45,21 +45,24 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install libomp && brew link --force libomp
 
+      - name: Create virtual environment
+        run: uv venv --python "${{ matrix.python }}" .venv
+
       # h5py lacks cp315 wheels on PyPI; tests/python/test_io.py skips HDF5 cleanly when h5py is absent.
       - name: Install (Python 3.15)
         if: matrix.python == '3.15'
-        run: uv pip install ".[test,dev,parquet,mip]" pandas matplotlib --system -v
+        run: uv pip install --python .venv ".[test,dev,parquet,mip]" pandas matplotlib -v
 
       - name: Install
         if: matrix.python != '3.15'
-        run: uv pip install ".[test,dev,io,mip]" pandas matplotlib --system -v
+        run: uv pip install --python .venv ".[test,dev,io,mip]" pandas matplotlib -v
 
       # The extension links no HiGHS, so method="mip" solves with highspy (a dependency of dtwcpp).
       # test_mip.py and test_wheel_smoke.py skip only without highspy or with linked HiGHS; the
       # Test step sets DTWC_REQUIRE_HIGHSPY, which makes such a skip fail the job, and this
       # step fails earlier and names the cause.
       - name: The MIP tests run on highspy
-        run: uv run python -c "import highspy, dtwcpp; assert not dtwcpp.HIGHS_AVAILABLE"
+        run: uv run --no-sync --python .venv python -c "import highspy, dtwcpp; assert not dtwcpp.HIGHS_AVAILABLE"
 
       # The wheel carries no CLI. test_api, test_hpc and test_version_ssot drive dtwc_cl and
       # tests/conformance/test_conformance.py runs its CLI route on it; DTWC_CL_PATH names it.
@@ -76,7 +79,7 @@ jobs:
         env:
           DTWC_CL_PATH: ${{ github.workspace }}/build/bin/dtwc_cl${{ runner.os == 'Windows' && '.exe' || '' }}
           DTWC_REQUIRE_HIGHSPY: "1"
-        run: uv run pytest tests/python/ tests/conformance/test_conformance.py -v --tb=short
+        run: uv run --no-sync --python .venv pytest tests/python/ tests/conformance/test_conformance.py -v --tb=short
 
       - name: System check
-        run: uv run python -c "import dtwcpp; print(dtwcpp.test.parallelisation()); print(dtwcpp.gpu_info())"
+        run: uv run --no-sync --python .venv python -c "import dtwcpp; print(dtwcpp.test.parallelisation()); print(dtwcpp.gpu_info())"

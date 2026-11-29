@@ -55,6 +55,7 @@ jobs:
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: '1.22'
+          cache-dependency-path: docs/go.sum
 
       - name: Setup Hugo
         uses: peaceiris/actions-hugo@2752ce1d29631191ea3f27c23495fa06139a5b78 # v3
@@ -82,7 +83,9 @@ jobs:
         uses: mattnotmitt/doxygen-action@b84fe17600245bb5db3d6c247cc274ea98c15a3b # v1.12
         with:
           doxyfile-path: 'docs/Doxyfile'
-      - run: sed -ri 's/<div id="projectname">(.*)/<div id="projectname"><a href="..\/index.html">\1 <\/a>/g' ./build/Doxygen/html/index.html
+      - run: |
+          sudo chown -R "$(id -u):$(id -g)" ./build/Doxygen
+          sed -ri 's/<div id="projectname">(.*)/<div id="projectname"><a href="..\/index.html">\1 <\/a>/g' ./build/Doxygen/html/index.html
       - run: mv ./build/Doxygen/html ./docs/public/Doxygen
       - run: cp -r ./media ./docs/public/Doxygen
 
@@ -204,6 +207,7 @@ jobs:
         uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: '1.22'
+          cache-dependency-path: docs/go.sum
 
       - name: Setup Hugo
         if: steps.check_hugo.outputs.has_hugo == 'true'
@@ -236,6 +240,7 @@ jobs:
       - name: Bundle sibling Doxygen HTML
         if: steps.check_hugo.outputs.has_hugo == 'true'
         run: |
+          sudo chown -R "$(id -u):$(id -g)" ./build/Doxygen
           sed -ri 's/<div id="projectname">(.*)/<div id="projectname"><a href="..\/index.html">\1 <\/a>/g' ./build/Doxygen/html/index.html
           mv ./build/Doxygen/html ./docs/public/Doxygen
           if [ -d ./media ]; then cp -r ./media ./docs/public/Doxygen; fi

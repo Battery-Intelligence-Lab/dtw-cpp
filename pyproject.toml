@@ -34,6 +34,8 @@ requires-python = ">=3.9"
 dependencies = [
     "numpy>=1.26",
     "highspy>=1.8",
+    # highspy 1.16.0 imports typing_extensions on Python 3.10+ while declaring it only for <3.10.
+    "typing_extensions>=4.0",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",

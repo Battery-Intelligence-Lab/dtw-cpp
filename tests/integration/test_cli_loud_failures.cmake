@@ -371,15 +371,16 @@ expect_loud_failure(silhouettes_blocked
     COMMAND "${cli}" ${common} -o "${WORK_ROOT}/out_silhouettes")
 
 # A write that fails after the file was opened (full disk, quota). Under
-# `ulimit -f 1` a write past one block (512 bytes under dash, 1024 under macOS
-# /bin/sh) fails with EFBIG; SIGXFSZ is ignored so the write returns an error
-# instead of killing the process. The labels are the first artefact written and
-# must exceed 1024 bytes, checked on a control run.
+# `ulimit -f 32` (16 KiB with 512-byte POSIX blocks, 32 KiB with 1024-byte) a
+# write past the limit fails with EFBIG while still letting LLVM libomp's
+# startup shm_open+ftruncate(4096) succeed; SIGXFSZ is ignored so the write
+# returns an error instead of killing the process. The labels are the first
+# artefact written and must exceed 40 KiB, checked on a control run.
 # The shell script uses newlines, not semicolons: a CMake list would split it.
 set(efbig "unavailable")
 if(NOT WIN32)
-    string(REPEAT "x" 140 pad)
-    write_series("${WORK_ROOT}/series_long" 10 "${pad}_")
+    string(REPEAT "x" 180 pad)
+    write_series("${WORK_ROOT}/series_long" 250 "${pad}_")
     set(common_long -i "${WORK_ROOT}/series_long" -k 2 --skip-rows 1 --skip-cols 1
         --max-iter 2 --n-init 1 --method pam --name loud)
     execute_process(
@@ -394,14 +395,14 @@ if(NOT WIN32)
             "stdout:\n${long_stdout}\nstderr:\n${long_stderr}")
     endif()
     file(SIZE "${WORK_ROOT}/out_long_control/loud_labels.csv" labels_size)
-    if(NOT labels_size GREATER 1024)
+    if(NOT labels_size GREATER 40960)
         message(FATAL_ERROR
-            "EFBIG fixture drifted: labels.csv=${labels_size} bytes (must be > 1024)")
+            "EFBIG fixture drifted: labels.csv=${labels_size} bytes (must be > 40960)")
     endif()
     file(MAKE_DIRECTORY "${WORK_ROOT}/out_efbig")
     expect_loud_failure(labels_efbig
         NAMES "loud_labels.csv"
-        COMMAND /bin/sh -c "trap '' XFSZ\nulimit -f 1\nexec \"$0\" \"$@\""
+        COMMAND /bin/sh -c "trap '' XFSZ\nulimit -f 32\nexec \"$0\" \"$@\""
                 "${cli}" ${common_long} -o "${WORK_ROOT}/out_efbig")
     set(efbig "ran")
 endif()
