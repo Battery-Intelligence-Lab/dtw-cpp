@@ -11,10 +11,16 @@
 
 #pragma once
 
+#include <cstdint>
+
 namespace dtwc {
 class Problem;
 namespace init {
-  void random(Problem &prob);   //!< This function initializes the centroids randomly.
-  void Kmeanspp(Problem &prob); //!< This function initializes the centroids using the K-means++ algorithm.
+  /// Initialise the medoids randomly: the series shuffled from `seed`, the first n_clusters() kept. One seed
+  /// gives the same medoids on every platform. Lloyd's restarts call it with their seed (Problem::init_fun).
+  void random(Problem &prob, std::uint64_t seed);
+  /// Initialise the medoids by k-medoids++ (core::kmedoids_pp; after Arthur & Vassilvitskii 2007)
+  /// from `seed`. Lloyd's restarts call it with their seed (Problem::init_fun).
+  void Kmeanspp(Problem &prob, std::uint64_t seed);
 } // namespace init
 } // namespace dtwc

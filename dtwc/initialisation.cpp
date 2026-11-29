@@ -1,23 +1,6 @@
-#include <stdexcept> // Add missing include directive for the <stdexcept> header file
-
 /**
  * @file initialisation.cpp
- *
- * @brief Implementation of initialization algorithms for clustering problems.
- * This file includes functions for random initialization and K-means++ initialization
- * of clusters in a clustering problem.
- *
- * @details
- * The functions defined in this file provide means to initialize cluster centroids
- * for a given Problem instance. The initialization is a critical step in clustering
- * algorithms, impacting their performance and outcomes. Two methods are implemented:
- * 1. Random initialization, where cluster centroids are randomly chosen.
- * 2. K-means++ initialization, which is a smarter way to initialize centroids
- *    by considering distances between data points.
- *
- * @note
- * It is assumed that the Problem class and its associated functions and members
- * are defined elsewhere and are being properly included in this file.
+ * @brief Medoid initialisation: random and k-medoids++ (Arthur & Vassilvitskii 2007), each from a seed.
  *
  * @date 19 Jan 2021
  * @author Volkan Kumtepeli
@@ -25,18 +8,17 @@
  */
 
 #include "initialisation.hpp"
-#include "settings.hpp"        // for randGenerator
-#include "parallelisation.hpp" // for run
+#include "base/error.hpp"
+#include "core/portable_random.hpp"
+#include "core/distance_sampling_weights.hpp"
+#include "base/settings.hpp"
 #include "Problem.hpp"
-#include "types/Range.hpp" // for Range
 
-#include <cstddef>   // for size_t
-#include <algorithm> // for sample
-#include <cassert>   // for assert
-#include <iterator>  // for back_inserter
-#include <limits>    // for numeric_limits
-#include <random>    // for discrete_distribution, uniform_int_di...
-#include <vector>    // for vector
+#include <cstddef>
+#include <cstdint>
+#include <numeric>
+#include <random>
+#include <vector>
 
 namespace dtwc::init {
 
@@ -44,73 +26,62 @@ namespace dtwc::init {
  * @brief Randomly initializes the cluster centroids for a given problem.
  *
  * @param prob Reference to the Problem object whose clusters are to be initialized.
+ * @param seed Seeds the shuffle: one seed gives the same medoids on every platform.
  *
- * @exception std::runtime_error if the number of clusters (Nc) is non-positive.
+ * @exception InvalidInput if the number of clusters (Nc) is not in [1, number of series].
  *
- * @details
- * This function randomly selects cluster centroids from the range of data indices.
- * It first checks if the number of clusters is valid (greater than zero), reserves
- * space for candidate centroids, clears any existing cluster assignments, and then
- * randomly selects centroids.
+ * @details Shuffles the series indices from `seed` and keeps the first Nc as the centroids.
  */
-void random(Problem &prob)
+void random(Problem &prob, std::uint64_t seed)
 {
-  const auto Nc = prob.cluster_size();
+  const auto Nc = prob.n_clusters();
 
-  if (Nc <= 0)
-    throw std::runtime_error("init::random has failed. Number of clusters is " + std::to_string(Nc) + ", but it should be greater than zero.\n");
+  if (prob.size() == 0 || Nc > prob.size())
+    throw InvalidInput("init::random requires 1 <= number of clusters <= number of series");
 
-  std::vector<int> candidate_centroids;
-  candidate_centroids.reserve(prob.cluster_size());
-  auto range = Range(prob.size());
-  std::sample(range.begin(), range.end(), std::back_inserter(candidate_centroids), Nc, randGenerator);
+  std::vector<index_t> candidate_centroids(static_cast<std::size_t>(prob.size()));
+  std::iota(candidate_centroids.begin(), candidate_centroids.end(), index_t{ 0 });
+  std::mt19937_64 rng(seed);
+  core::portable_shuffle(candidate_centroids.begin(), candidate_centroids.end(), rng);
+  candidate_centroids.resize(static_cast<std::size_t>(Nc));
 
   prob.set_clusters(candidate_centroids);
 }
 
 /**
- * @brief Initialises cluster centroids using the K-means++ algorithm.
+ * @brief Initialises cluster centroids using linear distance-weighted (k-median++) sampling.
  *
  * @param prob Reference to the Problem object whose clusters are to be initialized.
+ * @param seed Seeds the sampling: one seed gives the same medoids on every platform.
  *
- * @exception std::runtime_error if the number of clusters (Nc) is non-positive.
+ * @exception InvalidInput if the number of clusters (Nc) is not in [1, number of series].
  *
  * @details
- * Implements the K-means++ algorithm for initializing clusters. The first centroid
- * is chosen randomly, and subsequent centroids are chosen based on the distance
- * from existing centroids. This method aims to provide a better initial condition
- * for clustering algorithms, potentially leading to better final clusters.
+ * Implements distance-weighted seeding (core::kmedoids_pp, after Arthur & Vassilvitskii 2007,
+ * adapted to linear distance weights D rather than D^2). The first centroid is chosen
+ * uniformly at random from `seed`, and subsequent centroids are sampled with probability
+ * proportional to D(x, nearest_chosen).
  */
-void Kmeanspp(Problem &prob)
+void Kmeanspp(Problem &prob, std::uint64_t seed)
 {
-  // First cluster is selected at random, others are selected based on distance.
-  const auto Nc = prob.cluster_size();
+  const auto Nc = prob.n_clusters();
 
-  if (Nc <= 0)
-    throw std::runtime_error("init::Kmeanspp has failed. Number of clusters is " + std::to_string(Nc) + ", but it should be greater than zero.\n");
+  if (prob.size() == 0 || Nc > prob.size())
+    throw InvalidInput("init::Kmeanspp requires 1 <= number of clusters <= number of series");
 
   prob.centroids_ind.clear();
+  prob.fill_distance_matrix(); // the seeding below only reads it
 
-  std::uniform_int_distribution<size_t> d(0, prob.size() - 1);
-  std::vector<int> candidate_centroids;
-  candidate_centroids.reserve(Nc);
-
-  candidate_centroids.push_back(d(randGenerator));
-
-  std::vector<data_t> distances(prob.size(), std::numeric_limits<data_t>::max());
-
-  auto distTask = [&](int i_p) {
-    distances[i_p] = std::min(distances[i_p], prob.distByInd(candidate_centroids.back(), i_p));
-  };
-
-  for (int i = 1; i < Nc; i++) {
-    dtwc::run(distTask, prob.size());
-    std::discrete_distribution<> dd(distances.begin(), distances.end());
-    candidate_centroids.push_back(dd(randGenerator));
-  }
-
-  prob.set_clusters(candidate_centroids);
+  std::mt19937_64 rng(seed);
+  // N·k reads: from the typed values (fast_pam's BUILD).
+  prob.set_clusters(prob.distance_matrix().visit([&](const auto *matrix) {
+    return core::kmedoids_pp(
+      prob.size(), Nc, rng,
+      [matrix](index_t c, index_t i) {
+        return matrix[core::tri_index(static_cast<std::size_t>(c), static_cast<std::size_t>(i))];
+      },
+      "init::Kmeanspp");
+  }));
 }
-
 
 } // namespace dtwc::init
