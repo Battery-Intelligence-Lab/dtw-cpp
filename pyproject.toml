@@ -1,3 +1,92 @@
 [build-system]
-requires = ["setuptools","prebuilt_binaries", "cmake>=3.21", "pybind11", "wheel", "ninja"]
-build-backend = "setuptools.build_meta"
+requires = ["scikit-build-core>=0.11", "nanobind>=2.4.0"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "dtwcpp"
+dynamic = ["version"]
+description = "DTWC++ — Fast Dynamic Time Warping and Clustering"
+readme = "README.md"
+license = "BSD-3-Clause"
+# nanoarrow is vendored and compiled unconditionally into the extension module,
+# so Apache-2.0 §4(a)/(d) apply to every wheel: ship its LICENSE and NOTICE too.
+# fast_float (Apache-2.0 OR MIT OR BSL-1.0) is vendored and compiled in as well.
+license-files = [
+    "LICENSE",
+    "THIRD_PARTY_LICENSES.md",
+    "dtwc/extern/nanoarrow/LICENSE.txt",
+    "dtwc/extern/nanoarrow/NOTICE.txt",
+    "dtwc/extern/fast_float/LICENSE-APACHE",
+    "dtwc/extern/fast_float/LICENSE-BOOST",
+    "dtwc/extern/fast_float/LICENSE-MIT",
+]
+authors = [
+    { name = "Volkan Kumtepeli" },
+    { name = "Rebecca Perriment" },
+    { name = "David A. Howey" },
+]
+maintainers = [
+    { name = "Volkan Kumtepeli" },
+]
+requires-python = ">=3.9"
+# highspy: method="mip" on the wheel, which links no HiGHS (dtwcpp._mip); 1.8 is the first with
+# Highs.resetGlobalScheduler, the newest call the route makes. No upper pin: a fresh install takes the newest.
+dependencies = [
+    "numpy>=1.26",
+    "highspy>=1.8",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+keywords = ["dtw", "dynamic-time-warping", "clustering", "time-series", "k-medoids"]
+
+[project.urls]
+Homepage = "https://github.com/Battery-Intelligence-Lab/dtw-cpp"
+Documentation = "https://battery-intelligence-lab.github.io/dtw-cpp/"
+Repository = "https://github.com/Battery-Intelligence-Lab/dtw-cpp"
+Issues = "https://github.com/Battery-Intelligence-Lab/dtw-cpp/issues"
+Changelog = "https://github.com/Battery-Intelligence-Lab/dtw-cpp/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+test = ["pytest>=6.0"]
+sklearn = ["scikit-learn>=1.0"]
+hdf5 = ["h5py>=3.0"]
+parquet = ["pyarrow>=12.0"]
+io = ["h5py>=3.0", "pyarrow>=12.0"]
+dev = ["pytest>=6.0", "scikit-learn>=1.0"]
+# The dependency's highspy again, so that `pip install "dtwcpp[mip]"`, from before highspy was required, resolves.
+mip = ["highspy>=1.8"]
+
+[project.scripts]
+dtwc-convert = "dtwcpp.convert:_cli_main"
+
+[tool.scikit-build]
+cmake.version = ">=3.26"
+ninja.version = ">=1.11"
+# No HiGHS: it was three quarters of the extension, and method="mip" solves with highspy (a dependency).
+# No YAML: the module links the CLI library (dtwc::run), and only dtwc_cl reads a --config file.
+cmake.args = ["-DDTWC_BUILD_PYTHON=ON", "-DDTWC_ENABLE_GUROBI=OFF", "-DDTWC_ENABLE_HIGHS=OFF", "-DDTWC_ENABLE_LLFIO=ON", "-DDTWC_ENABLE_CPUINFO=ON", "-DDTWC_ENABLE_YAML=OFF"]
+# A wheel built with Python 3.12 or newer is the stable-ABI one (cp312-abi3), which every newer Python takes;
+# an older Python builds its own cp3xx wheel. python/CMakeLists.txt asks CMake for the component this sets.
+wheel.py-api = "cp312"
+wheel.packages = ["python/dtwcpp"]
+wheel.exclude = ["include/**", "lib/**", "bin/**", "share/**"]
+sdist.exclude = ["build/**", "build_*/**", "docs/**", "tests/**", "benchmarks/**", "results/**", "data/**", "media/**", "bindings/**", "joss/**", ".claude/**"]
+
+[tool.scikit-build.metadata.version]
+provider = "scikit_build_core.metadata.regex"
+input = "VERSION"
+regex = '''^(?P<value>[0-9]+(?:\.[0-9]+)*(?:(?:a|b|rc)[0-9]+|\.post[0-9]+|\.dev[0-9]+)?)\s*$'''
