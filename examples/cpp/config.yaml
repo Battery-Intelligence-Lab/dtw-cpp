@@ -1,0 +1,109 @@
+# DTWC++ Configuration File (YAML)
+#
+# Usage: dtwc_cl --config examples/cpp/config.yaml
+# Requires a build with -DDTWC_ENABLE_YAML=ON (the default); otherwise use the
+# equivalent examples/cpp/config.toml.
+#
+# --config accepts TOML or YAML; the format is detected from the file content.
+# Keys are the canonical long flags without the leading "--", identical in both
+# formats. Command-line values always override file values.
+# `dtwc_cl ... --print-config` writes every key of a command line (as TOML).
+
+# Input CSV file or folder containing time series data.
+# A file holds one series per row; a folder holds one series per file, one value
+# per line. data/dummy is a folder of pandas `index,value` files, hence the
+# skip-rows / skip-cols below.
+input: data/dummy
+
+# Output directory for results (labels, medoids, silhouettes, distance matrix).
+output: ./results
+
+# Problem name used in output filenames (e.g. "example_labels.csv").
+name: example
+
+# Number of clusters. (Deprecated key `clusters` is still accepted with a warning.)
+n-clusters: 5
+
+# Clustering method: auto, pam, onebatch, clara, kmedoids, mip, lrcore,
+# hierarchical, tadpole
+method: pam
+
+# Sakoe-Chiba band width. -1 = full (unconstrained) DTW.
+band: -1
+
+# Distance metric: l1, euclidean, squared_euclidean
+metric: l1
+
+# DTW variant: standard, ddtw, wdtw, adtw, softdtw, msm, twe
+variant: standard
+
+# Missing-data strategy: error, zero_cost, arow, interpolate
+missing-strategy: error
+
+# Maximum iterations for iterative algorithms.
+max-iter: 100
+
+# Number of random restarts (PAM/kMedoids Lloyd).
+n-init: 1
+
+# CSV parsing: rows and columns to skip (e.g. for headers or index columns).
+# data/dummy: skip the `,0` header row and the index column.
+skip-rows: 1
+skip-cols: 1
+# Field delimiter, one character; unset infers tab for .tsv/.txt, else ",".
+# delimiter: ","
+
+# Column to use as the time series values when loading from Parquet/Arrow IPC.
+# Only valid for a .parquet/.pq input; leave it commented out for the CSV
+# `input` above, which rejects --column rather than silently ignoring it.
+# column: Voltage
+
+# In-memory storage type: float64 (default) or float32.
+dtype: float64
+
+# Verbose output.
+verbose: true
+
+# --- DTW variant parameters ---
+wdtw-g: 0.05
+adtw-penalty: 1.0
+sdtw-gamma: 1.0
+
+# --- CLARA-specific options (only used when method is clara) ---
+sample-size: -1
+n-samples: 5
+seed: 42
+
+# --- Hierarchical linkage (only used when method is hierarchical) ---
+linkage: average
+
+# --- MIP solver (only used when method is mip) ---
+solver: highs
+mip-gap: 1.0e-5
+time-limit: -1
+numeric-focus: 1
+mip-focus: 2
+verbose-solver: false
+# no-warm-start: true   # uncomment to disable the FastPAM warm start
+
+# --- Compute device ---
+# cpu (default), gpu or gpu:N (cuda, cuda:N are the same): CUDA on NVIDIA, Metal
+# on macOS, for the methods that read a distance matrix (see config.toml); cpu+gpu
+# (CUDA only) uses the CPU's threads and the GPU together.
+device: cpu
+
+# GPU kernel precision: auto, fp32, fp64.
+gpu-precision: auto
+
+# cpu+gpu only: the GPU's share of the work; -1 measures it, [0, 1] forces it.
+gpu-share: -1
+
+# A GPU request the run cannot honour runs on the CPU instead of failing.
+fallback: false
+
+# --- Checkpointing ---
+# checkpoint: ./checkpoints
+# checkpoint-interval: 0   # rows between saves; 0 = once, at the end
+
+# --- Precomputed distance matrix ---
+# dist-matrix: path/to/distance_matrix.csv
