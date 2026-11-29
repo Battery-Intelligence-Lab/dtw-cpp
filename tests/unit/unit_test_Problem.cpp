@@ -9,81 +9,79 @@
 
 #include <dtwc.hpp>
 
+#include "../support/scratch_directory.hpp"
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
-#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
-using Catch::Matchers::WithinAbs;
+#include <filesystem>
+#include <string>
+#include <system_error>
+#include <vector>
 
 using namespace dtwc;
 
-TEST_CASE("dtwFull_test", "[dtwFull]")
+TEST_CASE("the result writer propagates a corrupt labelling",
+          "[Problem][silhouette][taxonomy]")
 {
-  dtwc::Clock clk; // Create a clock object
-  std::string probName = "DTW_kMeans_results";
+  // The skip-and-warn guard caught every InvalidInput, so
+  // a clusters_ind that disagrees with the data ("labels disagree") was
+  // downgraded to a warning and the caller reported success with no file.
+  // Only the undefined-score case (UndefinedScore) may be skipped.
+  const dtwc::test_support::ScratchDirectory out{ "sil_corrupt" };
 
-  auto Nc = 3; // Number of clusters
+  std::vector<std::vector<data_t>> series{
+    { 0.0, 1.0, 2.0 }, { 0.0, 2.0, 4.0 }, { 5.0, 5.0, 5.0 }
+  };
+  std::vector<std::string> names{ "a", "b", "c" };
 
-  constexpr int N_repetition = 5;
-  constexpr int maxIter = 100;
-  constexpr int Ndata_max = 10;
+  Problem prob{ "sil_corrupt" };
+  prob.set_data(Data(std::move(series), std::move(names)));
+  prob.set_n_clusters(2);
+  prob.centroids_ind = { 0, 2 };
 
-  dtwc::DataLoader dl{ settings::dataPath / "dummy", Ndata_max };
-  dl.startColumn(1).startRow(1); // Since dummy files are in Pandas format skip first row/column.
+  // (a) clusters_ind of the wrong length: a data/labelling error, must throw.
+  prob.clusters_ind = { 0, 1 };
+  REQUIRE_THROWS_AS(dtwc::detail::write_result_files(prob, out.path, true), dtwc::InvalidInput);
+  REQUIRE_FALSE(std::filesystem::exists(out.path / "sil_corrupt_silhouettes.csv"));
 
-  dtwc::Problem prob{ probName, dl }; // Create a problem.
+  // (b) an out-of-range label: likewise.
+  prob.clusters_ind = { 0, 1, 7 };
+  REQUIRE_THROWS_AS(dtwc::detail::write_result_files(prob, out.path, true), dtwc::InvalidInput);
 
-  prob.set_numberOfClusters(Nc); // Nc = number of clusters.
+  // (c) a valid labelling that realises only one cluster: still skipped.
+  prob.clusters_ind = { 0, 0, 0 };
+  REQUIRE_NOTHROW(dtwc::detail::write_result_files(prob, out.path, true));
+  REQUIRE_FALSE(std::filesystem::exists(out.path / "sil_corrupt_silhouettes.csv"));
 
+  // Non-vacuity: the two types really are distinguishable at the throw site.
+  prob.clusters_ind = { 0, 1 };
+  try {
+    (void)scores::silhouette(prob);
+    FAIL("silhouette accepted a clusters_ind of the wrong length");
+  } catch (const dtwc::UndefinedScore &) {
+    FAIL("a corrupt labelling was reported as an undefined score");
+  } catch (const dtwc::InvalidInput &) {
+    SUCCEED("a corrupt labelling raises the propagating InvalidInput");
+  }
+  prob.clusters_ind = { 0, 0, 0 };
+  REQUIRE_THROWS_AS(scores::silhouette(prob), dtwc::UndefinedScore);
 
-  REQUIRE(prob.cluster_size() == Nc);
-  REQUIRE(prob.name == probName);
-
-  // prob.cluster_by_kMedoidsPAM_repetetive(N_repetition, maxIter);
+  REQUIRE_THROWS_AS(prob.set_clusters({ 0, 3 }), dtwc::InvalidInput); // the setter checks what the field does not
 }
 
-TEST_CASE("dtwFull_L_test", "[dtwFull_L]")
+TEST_CASE("apply takes a valid Config's distance whatever valid distance the Problem held", "[Problem][apply]")
 {
-  using data_t = double;
-  std::vector<data_t> x{ 1, 2, 3 }, y{ 3, 4, 5, 6, 7 }, z{ 1, 2, 3 }, empty{};
-  constexpr double ground_truth = 13;
+  // Standard DTW with ZeroCost, then ADTW with MissingStrategy::Error: each valid, though ADTW cannot take ZeroCost.
+  Problem prob{ "apply" };
+  prob.set_missing_strategy(core::MissingStrategy::ZeroCost);
+  Config config;
+  config.k = 2;
+  config.variant.variant = core::DTWVariant::ADTW;
+  apply(config, prob);
+  CHECK(prob.variant_params().variant == core::DTWVariant::ADTW);
+  CHECK(prob.missing_strategy() == core::MissingStrategy::Error);
 
-  // Zero distance between same vectors:
-  REQUIRE_THAT(dtwFull_L<data_t>(x, x), WithinAbs(0, 1e-15));
-  REQUIRE_THAT(dtwFull_L<data_t>(x, z), WithinAbs(0, 1e-15));
-  REQUIRE_THAT(dtwFull_L<data_t>(z, x), WithinAbs(0, 1e-15));
-
-  // Some distance between others: 13
-  REQUIRE_THAT(dtwFull_L<data_t>(x, y), WithinAbs(ground_truth, 1e-15));
-  REQUIRE_THAT(dtwFull_L<data_t>(y, x), WithinAbs(ground_truth, 1e-15));
-
-  // Empty vector should give infinite cost.
-  REQUIRE(dtwFull_L<data_t>(x, empty) > 1e10);
-  REQUIRE(dtwFull_L<data_t>(empty, x) > 1e10);
-}
-
-TEST_CASE("dtwBanded_test", "[dtwBanded]")
-{
-  using data_t = double;
-  std::vector<data_t> x{ 1, 2, 3 }, y{ 3, 4, 5, 6, 7 }, z{ 1, 2, 3 }, empty{};
-  constexpr double ground_truth = 13;
-
-  // Zero distance between same vectors:
-  REQUIRE_THAT(dtwBanded<data_t>(x, x), WithinAbs(0, 1e-15));
-  REQUIRE_THAT(dtwBanded<data_t>(x, z), WithinAbs(0, 1e-15));
-  REQUIRE_THAT(dtwBanded<data_t>(z, x), WithinAbs(0, 1e-15));
-
-  // Some distance between others with too large band, should be same as unbanded.
-  int band = 100;
-  REQUIRE_THAT(dtwBanded<data_t>(x, y, band), WithinAbs(ground_truth, 1e-15));
-  REQUIRE_THAT(dtwBanded<data_t>(y, x, band), WithinAbs(ground_truth, 1e-15));
-
-  // Banded distance:
-  band = 2;
-  REQUIRE_THAT(dtwBanded<data_t>(x, y, band), WithinAbs(ground_truth, 1e-15));
-  REQUIRE_THAT(dtwBanded<data_t>(y, x, band), WithinAbs(ground_truth, 1e-15));
-
-  // Empty vector should give infinite cost.
-  REQUIRE(dtwBanded<data_t>(x, empty) > 1e10);
-  REQUIRE(dtwBanded<data_t>(empty, x) > 1e10);
+  config.missing = core::MissingStrategy::ZeroCost; // ADTW with ZeroCost is no distance
+  CHECK_THROWS_AS(apply(config, prob), dtwc::InvalidInput);
 }

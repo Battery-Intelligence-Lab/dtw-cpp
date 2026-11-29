@@ -1,0 +1,94 @@
+/**
+ * @brief Unit tests verifying Problem state encapsulation and invariant enforcement.
+ * @file unit_test_problem_encapsulation.cpp
+ *
+ * @author Volkan Kumtepeli
+ * @date 24 Jul 2026
+ */
+#include <dtwc.hpp>
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <string>
+#include <utility>
+#include <vector>
+
+using Catch::Matchers::WithinAbs;
+
+namespace {
+
+dtwc::Data two_series_data()
+{
+  return dtwc::Data(
+    std::vector<std::vector<double>>{ { 0.0, 1.0 }, { 2.0, 4.0 } },
+    std::vector<std::string>{ "left", "right" });
+}
+
+dtwc::Problem capped_lloyd_problem()
+{
+  dtwc::Problem problem{ "f19_capped_lloyd" };
+  problem.set_data(dtwc::Data(
+    std::vector<std::vector<double>>{
+      { 0.0 }, { 40.0 }, { 40.0 }, { 46.0 }, { 49.0 }, { 51.0 }, { 51.0 }, { 51.0 }, { 100.0 } },
+    std::vector<std::string>{
+      "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8" }));
+  problem.set_n_clusters(2);
+  problem.set_max_iter(100);
+  problem.set_n_repetitions(1);
+  problem.init_fun = [](dtwc::Problem &candidate, std::uint64_t) {
+    std::vector<dtwc::index_t> initial_medoids{ 0, 8 };
+    candidate.set_clusters(initial_medoids);
+  };
+  return problem;
+}
+
+} // namespace
+
+TEST_CASE("F19 Problem canonical accessors round-trip setter state",
+          "[f19][problem][api]")
+{
+  const dtwc::Problem defaults;
+  CHECK(defaults.method() == dtwc::Method::Kmedoids);
+  CHECK(defaults.random_seed() == dtwc::settings::DEFAULT_RANDOM_SEED);
+  CHECK(defaults.last_iterations() == 0);
+  CHECK(defaults.tadpole_dc() == -1.0);
+  CHECK_FALSE(defaults.verbose());
+  CHECK(defaults.name().empty());
+  CHECK(defaults.data().size() == 0);
+
+  dtwc::Problem problem{ "constructor_name" };
+  problem.set_method(dtwc::Method::TADPole);
+  problem.set_random_seed(123456789ULL);
+  problem.set_tadpole_dc(0.125);
+  problem.set_verbose(true);
+  problem.set_name("renamed");
+  problem.set_data(two_series_data());
+
+  CHECK(problem.method() == dtwc::Method::TADPole);
+  CHECK(problem.random_seed() == 123456789ULL);
+  CHECK(problem.last_iterations() == 0);
+  CHECK(problem.tadpole_dc() == 0.125);
+  CHECK(problem.verbose());
+  CHECK(problem.name() == "renamed");
+  CHECK(problem.data().size() == 2);
+  CHECK(problem.data().precision == dtwc::core::Precision::Float64);
+  REQUIRE(problem.series(1).size() == 2);
+  CHECK(problem.series(1)[0] == 2.0);
+  CHECK(problem.series(1)[1] == 4.0);
+}
+
+TEST_CASE("F19 capped Lloyd behavior survives Problem encapsulation",
+          "[f19][problem][api][lloyd]")
+{
+  auto problem = capped_lloyd_problem();
+
+  REQUIRE_NOTHROW(problem.cluster_by_kmedoids_lloyd());
+  CHECK(problem.method() == dtwc::Method::Kmedoids);
+  CHECK(problem.last_iterations() == 2);
+  CHECK(problem.medoids() == std::vector<dtwc::index_t>{ 1, 5 });
+  CHECK(problem.labels()
+        == std::vector<dtwc::index_t>{ 0, 0, 0, 1, 1, 1, 1, 1, 1 });
+  CHECK_THAT(problem.find_total_cost(), WithinAbs(96.0, 1e-12));
+  CHECK(problem.name() == "f19_capped_lloyd");
+}
