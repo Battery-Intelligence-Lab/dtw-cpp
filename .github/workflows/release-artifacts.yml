@@ -1,0 +1,166 @@
+name: Native release archives
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  # Linux x86_64 CLI release archive builds in quay.io/pypa/manylinux_2_28_x86_64
+  # (AlmaLinux 8, glibc 2.28 / GLIBCXX_3.4.25) with Clang + LLVM libomp bundled
+  # into lib/, matching the Python wheels' minimum Linux ABI and avoiding GPL
+  # libgomp. Smoke runs afterward on the ubuntu-latest host outside AlmaLinux
+  # to prove cross-distro portability and enforce ELF ABI limits.
+  archive-linux:
+    name: Archive on Linux-x86_64 (manylinux_2_28)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+
+      - name: Build and package CLI in manylinux_2_28
+        # clang-libs brings gcc-toolset-15's libstdc++ (selected by /etc/clang/*.cfg);
+        # llvm brings llvm-ar for Release LTO/IPO; libomp-devel brings LLVM libomp.so*
+        # bundled under lib/ ($ORIGIN/../lib). Keep the container's newer /usr/local/bin/cmake
+        # rather than installing AlmaLinux 8's older cmake RPM.
+        run: |
+          docker run --rm \
+            -e HOST_UID="$(id -u)" \
+            -e HOST_GID="$(id -g)" \
+            -v "$PWD:/work" \
+            -w /work \
+            quay.io/pypa/manylinux_2_28_x86_64 \
+            bash -euxo pipefail -c '
+              trap '\''chown -R "$HOST_UID:$HOST_GID" build 2>/dev/null || true'\'' EXIT
+              git config --global --add safe.directory /work
+              dnf install -y git clang llvm libomp-devel
+              cmake --version
+              clang++ --version
+              CC=clang CXX=clang++ cmake -S . -B build/release \
+                -DDTWC_ENABLE_GUROBI=OFF \
+                -DDTWC_ENABLE_HIGHS=ON \
+                -DDTWC_ENABLE_LLFIO=ON \
+                -DDTWC_ENABLE_CPUINFO=ON \
+                -DDTWC_BUILD_TESTING=OFF \
+                -DDTWC_ARCH_LEVEL=v3 \
+                -DCMAKE_BUILD_TYPE=Release
+              cmake --build build/release --config Release --target dtwc_cl --parallel 2
+              (cd build/release && cpack -C Release)
+            '
+
+      - name: Smoke unpacked archive outside checkout (on Ubuntu host)
+        run: python3 scripts/smoke_release_archive.py --manylinux-2-28 build/release
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: dtwc-native-linux-x86_64
+          path: |
+            build/release/dtwc-*.tar.gz
+            build/release/dtwc-*.sha256
+          if-no-files-found: error
+
+  archive:
+    name: Archive on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+        include:
+          # Without an explicit target the archive inherits the runner's macOS
+          # and runs on nothing older. 13.3 is the first libc++ with the
+          # floating-point std::to_chars the CSV writers use (the wheels use the
+          # same target, python-wheels.yml; smoke_release_archive.py enforces it).
+          - os: macos-latest
+            macos_target: -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3
+          # The install of the cl build ("Build the cl CLI" below), whose dtwc_cl.exe the
+          # Windows archive carries as dtwc_cl_msvc.exe (CMakeLists.txt).
+          - os: windows-latest
+            msvc_cli: -DDTWC_MSVC_CLI=build/msvc/install/bin/dtwc_cl.exe
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+
+      - name: Build macOS OpenMP runtime for 13.3
+        if: runner.os == 'macOS'
+        # The archive bundles the libomp it links (lib/), and Homebrew's is built
+        # for the runner's macOS (minos 26.0), so the archive would not start
+        # below 26 whatever the deployment target above. The script builds the
+        # same LLVM release for 13.3; OpenMP_ROOT points find_package(OpenMP) at
+        # it (CMP0074, CMake >= 3.26 here), and the smoke step checks every
+        # Mach-O in the archive.
+        run: |
+          bash scripts/build_libomp_macos.sh "$RUNNER_TEMP/libomp"
+          echo "OpenMP_ROOT=$RUNNER_TEMP/libomp" >> "$GITHUB_ENV"
+
+      # Windows: the archive's dtwc_cl.exe is built by clang-cl, which packs the fill's SIMD
+      # lanes (cl leaves them scalar), and dtwc_cl_msvc.exe beside it by MSVC's cl, the
+      # fallback: here, with the release configure's options below and the default Visual
+      # Studio generator, before the clang-cl environment is set. Its install puts the
+      # vcomp140.dll it imports beside it; the release tree packs both (msvc_cli above).
+      - name: Build the cl CLI (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cmake -S . -B build/msvc -DDTWC_ENABLE_GUROBI=OFF -DDTWC_ENABLE_HIGHS=ON \
+            -DDTWC_ENABLE_LLFIO=ON -DDTWC_ENABLE_CPUINFO=ON -DDTWC_BUILD_TESTING=OFF -DDTWC_ARCH_LEVEL=v3 -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/msvc --config Release --target dtwc_cl --parallel 2
+          cmake --install build/msvc --config Release --component runtime --prefix build/msvc/install
+
+      # Windows: the release tree is compiled by clang-cl, with its resource compiler, from one
+      # pinned LLVM release (the script checks its SHA-256) whose bin/libomp.dll the archive
+      # carries; through Ninja, CMake takes lld-link, llvm-lib and llvm-mt from the compiler's
+      # directory, and clang-cl finds Visual Studio and the Windows SDK itself.
+      - name: LLVM for clang-cl (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          bash scripts/fetch_llvm_windows.sh "$RUNNER_TEMP/llvm"
+          llvm="$(cygpath -m "$RUNNER_TEMP/llvm")"
+          {
+            echo "CC=$llvm/bin/clang-cl.exe"
+            echo "CXX=$llvm/bin/clang-cl.exe"
+            echo "RC=$llvm/bin/llvm-rc.exe"
+            echo "CMAKE_GENERATOR=Ninja"
+          } >> "$GITHUB_ENV"
+
+      - name: Configure release CLI
+        shell: bash
+        # DTWC_ARCH_LEVEL=v3 is required, not tidiness. The default for a top-level
+        # C++ configure is native (-march=native), which tunes the *published*
+        # binary for whichever CPU this ephemeral runner happened to have; a user on
+        # an older machine then gets SIGILL on an instruction their CPU does not
+        # implement. v3 is the CPU floor of a release: x86-64-v3, AVX2 and FMA
+        # (Intel 2013+, AMD 2015+). On the arm64 macOS runner it adds no flag.
+        # smoke_release_archive.py cannot catch the difference: it runs the binary on
+        # the machine that built it, where every instruction is of course supported.
+        run: >-
+          cmake -S . -B build/release
+          -DDTWC_ENABLE_GUROBI=OFF
+          -DDTWC_ENABLE_HIGHS=ON
+          -DDTWC_ENABLE_LLFIO=ON
+          -DDTWC_ENABLE_CPUINFO=ON
+          -DDTWC_BUILD_TESTING=OFF
+          -DDTWC_ARCH_LEVEL=v3
+          -DCMAKE_BUILD_TYPE=Release
+          ${{ matrix.macos_target }}
+          ${{ matrix.msvc_cli }}
+
+      - name: Build CLI
+        run: cmake --build build/release --config Release --target dtwc_cl --parallel 2
+
+      - name: Package
+        working-directory: build/release
+        run: cpack -C Release
+
+      - name: Smoke unpacked archive outside checkout
+        run: python scripts/smoke_release_archive.py build/release
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: dtwc-native-${{ matrix.os }}
+          path: |
+            build/release/dtwc-*.zip
+            build/release/dtwc-*.tar.gz
+            build/release/dtwc-*.sha256
+          if-no-files-found: error

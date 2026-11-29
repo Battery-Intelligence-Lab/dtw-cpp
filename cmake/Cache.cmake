@@ -1,3 +1,8 @@
+# @file Cache.cmake
+# @brief Compiler cache (ccache/sccache) detection and configuration helper.
+# Adapted for DTWC++ by Volkan Kumtepeli from lefticus/cpp_weekly (The Unlicense).
+# @date 17 Aug 2022
+
 # Enable cache if available
 function(dtwc_enable_cache)
   set(CACHE_OPTION
@@ -18,7 +23,7 @@ function(dtwc_enable_cache)
     )
   endif()
 
-  find_program(CACHE_BINARY NAMES ${CACHE_OPTION_VALUES})
+  find_program(CACHE_BINARY NAMES ${CACHE_OPTION})
   if(CACHE_BINARY)
     message(STATUS "${CACHE_BINARY} found and enabled")
     set(CMAKE_CXX_COMPILER_LAUNCHER

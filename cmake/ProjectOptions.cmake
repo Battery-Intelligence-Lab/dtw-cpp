@@ -1,152 +1,118 @@
-# include(SystemLink.cmake)
-# include(LibFuzzer.cmake)
-include(CMakeDependentOption)
-include(CheckCXXCompilerFlag)
+# @file ProjectOptions.cmake
+# @brief User-configurable CMake cache options, legacy aliases, and compiler/link feature wiring.
+# Adapted for DTWC++ by Volkan Kumtepeli from aminya/project_options (The Unlicense).
+# @date 04 Dec 2023
 
-
-macro(dtwc_supports_sanitizers)
-  if((CMAKE_CXX_COMPILER_ID MATCHES ".*Clang.*" OR CMAKE_CXX_COMPILER_ID MATCHES ".*GNU.*") AND NOT WIN32)
-    set(SUPPORTS_UBSAN ON)
-  else()
-    set(SUPPORTS_UBSAN OFF)
+# The maintainer options carry the same `DTWC_` prefix
+# as every other cache variable in the project. The lowercase `dtwc_` spellings
+# are still accepted for one release.
+#
+# A legacy value seeds the new option, and the stale cache entry is then removed,
+# so the notice appears once for each place that actually sets one rather than on
+# every configure for the rest of the build directory's life. The warning is
+# raised only when the legacy value differs from the new default: an existing
+# build tree carries the legacy entries left by `option()` itself, and
+# warning about those would be noise about something the user never chose.
+macro(_dtwc_maintainer_option name docstring default)
+  set(_dtwc_opt_default "${default}")
+  if(DEFINED dtwc_${name})
+    if(NOT "${dtwc_${name}}" STREQUAL "${default}")
+      message(WARNING
+        "dtwc_${name} is deprecated and will be removed after the next release; "
+        "use DTWC_${name}. Honouring dtwc_${name}=${dtwc_${name}} for now.")
+      set(_dtwc_opt_default "${dtwc_${name}}")
+    endif()
+    unset(dtwc_${name} CACHE)
   endif()
-
-  if((CMAKE_CXX_COMPILER_ID MATCHES ".*Clang.*" OR CMAKE_CXX_COMPILER_ID MATCHES ".*GNU.*") AND WIN32)
-    set(SUPPORTS_ASAN OFF)
-  else()
-    set(SUPPORTS_ASAN ON)
-  endif()
+  option(DTWC_${name} "${docstring}" ${_dtwc_opt_default})
+  unset(_dtwc_opt_default)
 endmacro()
 
 macro(dtwc_setup_options)
-  option(dtwc_ENABLE_HARDENING "Enable hardening" ON)
-  option(dtwc_ENABLE_COVERAGE "Enable coverage reporting" OFF)
-  cmake_dependent_option(
-    dtwc_ENABLE_GLOBAL_HARDENING
-    "Attempt to push hardening options to built dependencies"
-    ON
-    dtwc_ENABLE_HARDENING
-    OFF)
+  _dtwc_maintainer_option(ENABLE_IPO "Enable IPO/LTO for dtwc targets" ${PROJECT_IS_TOP_LEVEL})
+  _dtwc_maintainer_option(ENABLE_COMPILER_WARNINGS "Enable maintainer warning set for dtwc targets" ${DTWC_DEV_MODE})
+  _dtwc_maintainer_option(WARNINGS_AS_ERRORS "Treat maintainer warnings as errors" ${DTWC_DEV_MODE})
+  _dtwc_maintainer_option(ENABLE_SANITIZER_ADDRESS "Enable address sanitizer" OFF)
+  _dtwc_maintainer_option(ENABLE_SANITIZER_LEAK "Enable leak sanitizer" OFF)
+  _dtwc_maintainer_option(ENABLE_SANITIZER_UNDEFINED "Enable undefined sanitizer" OFF)
+  _dtwc_maintainer_option(ENABLE_SANITIZER_THREAD "Enable thread sanitizer" OFF)
+  _dtwc_maintainer_option(ENABLE_SANITIZER_MEMORY "Enable memory sanitizer" OFF)
+  _dtwc_maintainer_option(ENABLE_CLANG_TIDY "Enable clang-tidy analysis" ${DTWC_DEV_MODE})
+  _dtwc_maintainer_option(ENABLE_CPPCHECK "Enable cppcheck analysis (opt-in, DEV_MODE too: its findings are not cleared)" OFF)
+  _dtwc_maintainer_option(ENABLE_PCH "Enable precompiled headers" OFF)
+  _dtwc_maintainer_option(ENABLE_CACHE "Enable ccache" ${DTWC_DEV_MODE})
 
-  dtwc_supports_sanitizers()
-
-  if(NOT PROJECT_IS_TOP_LEVEL OR dtwc_PACKAGING_MAINTAINER_MODE)
-    option(dtwc_ENABLE_IPO "Enable IPO/LTO" OFF)
-    option(dtwc_WARNINGS_AS_ERRORS "Treat Warnings As Errors" OFF)
-    option(dtwc_ENABLE_USER_LINKER "Enable user-selected linker" OFF)
-    option(dtwc_ENABLE_SANITIZER_ADDRESS "Enable address sanitizer" OFF)
-    option(dtwc_ENABLE_SANITIZER_LEAK "Enable leak sanitizer" OFF)
-    option(dtwc_ENABLE_SANITIZER_UNDEFINED "Enable undefined sanitizer" OFF)
-    option(dtwc_ENABLE_SANITIZER_THREAD "Enable thread sanitizer" OFF)
-    option(dtwc_ENABLE_SANITIZER_MEMORY "Enable memory sanitizer" OFF)
-    option(dtwc_ENABLE_UNITY_BUILD "Enable unity builds" OFF)
-    option(dtwc_ENABLE_CLANG_TIDY "Enable clang-tidy" OFF)
-    option(dtwc_ENABLE_CPPCHECK "Enable cpp-check analysis" OFF)
-    option(dtwc_ENABLE_PCH "Enable precompiled headers" OFF)
-    option(dtwc_ENABLE_CACHE "Enable ccache" OFF)
-  else()
-    option(dtwc_ENABLE_IPO "Enable IPO/LTO" ON)
-    option(dtwc_WARNINGS_AS_ERRORS "Treat Warnings As Errors" ON)
-    option(dtwc_ENABLE_USER_LINKER "Enable user-selected linker" OFF)
-    option(dtwc_ENABLE_SANITIZER_ADDRESS "Enable address sanitizer" ${SUPPORTS_ASAN})
-    option(dtwc_ENABLE_SANITIZER_LEAK "Enable leak sanitizer" OFF)
-    option(dtwc_ENABLE_SANITIZER_UNDEFINED "Enable undefined sanitizer" ${SUPPORTS_UBSAN})
-    option(dtwc_ENABLE_SANITIZER_THREAD "Enable thread sanitizer" OFF)
-    option(dtwc_ENABLE_SANITIZER_MEMORY "Enable memory sanitizer" OFF)
-    option(dtwc_ENABLE_UNITY_BUILD "Enable unity builds" OFF)
-    option(dtwc_ENABLE_CLANG_TIDY "Enable clang-tidy" ON)
-    option(dtwc_ENABLE_CPPCHECK "Enable cpp-check analysis" ON)
-    option(dtwc_ENABLE_PCH "Enable precompiled headers" OFF)
-    option(dtwc_ENABLE_CACHE "Enable ccache" ON)
-  endif()
-
-  if(NOT PROJECT_IS_TOP_LEVEL)
+  if(NOT PROJECT_IS_TOP_LEVEL OR NOT DTWC_DEV_MODE)
     mark_as_advanced(
-      dtwc_ENABLE_IPO
-      dtwc_WARNINGS_AS_ERRORS
-      dtwc_ENABLE_USER_LINKER
-      dtwc_ENABLE_SANITIZER_ADDRESS
-      dtwc_ENABLE_SANITIZER_LEAK
-      dtwc_ENABLE_SANITIZER_UNDEFINED
-      dtwc_ENABLE_SANITIZER_THREAD
-      dtwc_ENABLE_SANITIZER_MEMORY
-      dtwc_ENABLE_UNITY_BUILD
-      dtwc_ENABLE_CLANG_TIDY
-      dtwc_ENABLE_CPPCHECK
-      dtwc_ENABLE_COVERAGE
-      dtwc_ENABLE_PCH
-      dtwc_ENABLE_CACHE)
+      DTWC_ENABLE_IPO
+      DTWC_ENABLE_COMPILER_WARNINGS
+      DTWC_WARNINGS_AS_ERRORS
+      DTWC_ENABLE_SANITIZER_ADDRESS
+      DTWC_ENABLE_SANITIZER_LEAK
+      DTWC_ENABLE_SANITIZER_UNDEFINED
+      DTWC_ENABLE_SANITIZER_THREAD
+      DTWC_ENABLE_SANITIZER_MEMORY
+      DTWC_ENABLE_CLANG_TIDY
+      DTWC_ENABLE_CPPCHECK
+      DTWC_ENABLE_PCH
+      DTWC_ENABLE_CACHE)
   endif()
-
-  # dtwc_check_libfuzzer_support(LIBFUZZER_SUPPORTED)
-  # if(LIBFUZZER_SUPPORTED AND (dtwc_ENABLE_SANITIZER_ADDRESS OR dtwc_ENABLE_SANITIZER_THREAD OR dtwc_ENABLE_SANITIZER_UNDEFINED))
-  #   set(DEFAULT_FUZZER ON)
-  # else()
-  #   set(DEFAULT_FUZZER OFF)
-  # endif()
-
-  # option(dtwc_BUILD_FUZZ_TESTS "Enable fuzz testing executable" ${DEFAULT_FUZZER})
-
 endmacro()
 
 macro(dtwc_global_options)
-  if(dtwc_ENABLE_IPO)
+  if(DTWC_ENABLE_IPO)
     include(cmake/InterproceduralOptimization.cmake)
     dtwc_enable_ipo()
   endif()
-
-  dtwc_supports_sanitizers()
-
-  # if(dtwc_ENABLE_HARDENING AND dtwc_ENABLE_GLOBAL_HARDENING)
-  #   include(Hardening.cmake)
-  #   if(NOT SUPPORTS_UBSAN 
-  #      OR dtwc_ENABLE_SANITIZER_UNDEFINED
-  #      OR dtwc_ENABLE_SANITIZER_ADDRESS
-  #      OR dtwc_ENABLE_SANITIZER_THREAD
-  #      OR dtwc_ENABLE_SANITIZER_LEAK)
-  #     set(ENABLE_UBSAN_MINIMAL_RUNTIME FALSE)
-  #   else()
-  #     set(ENABLE_UBSAN_MINIMAL_RUNTIME TRUE)
-  #   endif()
-  #   message("${dtwc_ENABLE_HARDENING} ${ENABLE_UBSAN_MINIMAL_RUNTIME} ${dtwc_ENABLE_SANITIZER_UNDEFINED}")
-  #   dtwc_enable_hardening(dtwc_options ON ${ENABLE_UBSAN_MINIMAL_RUNTIME})
-  # endif()
 endmacro()
 
 macro(dtwc_local_options)
-  if(PROJECT_IS_TOP_LEVEL)
-    include(cmake/StandardProjectSettings.cmake)
-  endif()
-
   add_library(dtwc_warnings INTERFACE)
   add_library(dtwc_options INTERFACE)
+  target_compile_features(dtwc_options INTERFACE cxx_std_20)
 
-  include(cmake/CompilerWarnings.cmake)
-  dtwc_set_project_warnings(
-    dtwc_warnings
-    ${dtwc_WARNINGS_AS_ERRORS}
-    ""
-    ""
-    ""
-    "")
+  # Floating-point policy. DTWC_FP_FLAGS is computed in
+  # cmake/StandardProjectSettings.cmake from DTWC_FP_MODEL. Applying it here
+  # rather than with a directory-scope add_compile_options() is the whole point:
+  # this target is reached only by things that link it, so the flags cannot leak
+  # into fetched dependencies — HiGHS, Catch2 and llfio were all picking them up.
+  # C++ only: every source of ours is C++, and the vendored C that dtwc_third_party
+  # compiles (nanoarrow, its IPC reader, flatcc, lz4, zstd) keeps the compiler's own
+  # floating-point model; under MSVC's /fp:strict, flatcc's float constant
+  # initialisers are no longer constants (C2099).
+  # Optimised configurations only, matching the previous CONFIG generator
+  # expressions; Debug is unaffected.
+  foreach(_dtwc_fp_flag IN LISTS DTWC_FP_FLAGS)
+    target_compile_options(dtwc_options INTERFACE
+      $<$<COMPILE_LANGUAGE:CXX>:$<$<CONFIG:Release>:${_dtwc_fp_flag}>>
+      $<$<COMPILE_LANGUAGE:CXX>:$<$<CONFIG:RelWithDebInfo>:${_dtwc_fp_flag}>>)
+  endforeach()
+  unset(_dtwc_fp_flag)
 
-  if(dtwc_ENABLE_USER_LINKER)
-    include(cmake/Linker.cmake)
-    configure_linker(dtwc_options)
+  # Host CPU architecture level (_arch_flag is computed in StandardProjectSettings.cmake).
+  # Attach here rather than directory-scope add_compile_options() so CPM dependencies
+  # do not inherit host-specific -march= flags.
+  if(DEFINED _arch_flag AND NOT "${_arch_flag}" STREQUAL "")
+    target_compile_options(dtwc_options INTERFACE
+      $<$<COMPILE_LANGUAGE:C,CXX>:$<$<CONFIG:Release>:${_arch_flag}>>
+      $<$<COMPILE_LANGUAGE:C,CXX>:$<$<CONFIG:RelWithDebInfo>:${_arch_flag}>>)
+  endif()
+
+  if(DTWC_ENABLE_COMPILER_WARNINGS)
+    include(cmake/CompilerWarnings.cmake)
+    dtwc_set_project_warnings(dtwc_warnings ${DTWC_WARNINGS_AS_ERRORS})
   endif()
 
   include(cmake/Sanitizers.cmake)
   dtwc_enable_sanitizers(
     dtwc_options
-    ${dtwc_ENABLE_SANITIZER_ADDRESS}
-    ${dtwc_ENABLE_SANITIZER_LEAK}
-    ${dtwc_ENABLE_SANITIZER_UNDEFINED}
-    ${dtwc_ENABLE_SANITIZER_THREAD}
-    ${dtwc_ENABLE_SANITIZER_MEMORY})
+    ${DTWC_ENABLE_SANITIZER_ADDRESS}
+    ${DTWC_ENABLE_SANITIZER_LEAK}
+    ${DTWC_ENABLE_SANITIZER_UNDEFINED}
+    ${DTWC_ENABLE_SANITIZER_THREAD}
+    ${DTWC_ENABLE_SANITIZER_MEMORY})
 
-  set_target_properties(dtwc_options PROPERTIES UNITY_BUILD ${dtwc_ENABLE_UNITY_BUILD})
-
-  if(dtwc_ENABLE_PCH)
+  if(DTWC_ENABLE_PCH)
     target_precompile_headers(
       dtwc_options
       INTERFACE
@@ -155,46 +121,17 @@ macro(dtwc_local_options)
       <utility>)
   endif()
 
-  if(dtwc_ENABLE_CACHE)
+  if(DTWC_ENABLE_CACHE)
     include(cmake/Cache.cmake)
     dtwc_enable_cache()
   endif()
 
   include(cmake/StaticAnalyzers.cmake)
-  if(dtwc_ENABLE_CLANG_TIDY)
-    dtwc_enable_clang_tidy(dtwc_options ${dtwc_WARNINGS_AS_ERRORS})
+  if(DTWC_ENABLE_CLANG_TIDY)
+    dtwc_enable_clang_tidy(dtwc_options ${DTWC_WARNINGS_AS_ERRORS})
   endif()
 
-  if(dtwc_ENABLE_CPPCHECK)
-    dtwc_enable_cppcheck(${dtwc_WARNINGS_AS_ERRORS} "" # override cppcheck options
-    )
+  if(DTWC_ENABLE_CPPCHECK)
+    dtwc_enable_cppcheck(${DTWC_WARNINGS_AS_ERRORS})
   endif()
-
-  if(dtwc_ENABLE_COVERAGE)
-    include(cmake/Coverage.cmake)
-    dtwc_enable_coverage(dtwc_options)
-  endif()
-
-  if(dtwc_WARNINGS_AS_ERRORS)
-    check_cxx_compiler_flag("-Wl,--fatal-warnings" LINKER_FATAL_WARNINGS)
-    if(LINKER_FATAL_WARNINGS)
-      # This is not working consistently, so disabling for now
-      # target_link_options(dtwc_options INTERFACE -Wl,--fatal-warnings)
-    endif()
-  endif()
-
-  if(dtwc_ENABLE_HARDENING AND NOT dtwc_ENABLE_GLOBAL_HARDENING)
-    include(cmake/Hardening.cmake)
-    if(NOT SUPPORTS_UBSAN 
-       OR dtwc_ENABLE_SANITIZER_UNDEFINED
-       OR dtwc_ENABLE_SANITIZER_ADDRESS
-       OR dtwc_ENABLE_SANITIZER_THREAD
-       OR dtwc_ENABLE_SANITIZER_LEAK)
-      set(ENABLE_UBSAN_MINIMAL_RUNTIME FALSE)
-    else()
-      set(ENABLE_UBSAN_MINIMAL_RUNTIME TRUE)
-    endif()
-    dtwc_enable_hardening(dtwc_options OFF ${ENABLE_UBSAN_MINIMAL_RUNTIME})
-  endif()
-
 endmacro()

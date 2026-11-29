@@ -1,3 +1,8 @@
+# @file PreventInSourceBuilds.cmake
+# @brief Guard disallowing accidental in-source CMake builds.
+# Adapted for DTWC++ by Volkan Kumtepeli from lefticus/cpp_weekly (The Unlicense).
+# @date 17 Aug 2022
+
 #
 # This function will prevent in-source builds
 function(AssureOutOfSourceBuilds)

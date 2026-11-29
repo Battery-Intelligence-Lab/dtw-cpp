@@ -1,11 +1,11 @@
 name: Build, test and generate docs
 on:
   push:
-    branches:
-      - main # Due to protection of branches only main can push docs
-    # paths:
-    #   - 'dtwc/**'
-    #   - 'docs/**'
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
 # Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
 permissions:
   contents: read
@@ -18,98 +18,124 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout current branch
-        uses: actions/checkout@v6
-      
-      # Copy additional markdown files to the Jekyll source directory
-      - name: Copy CONTRIBUTING.md
-        run: sudo cp ./CONTRIBUTING.md ./docs/7_develop/
-      - name: Copy conventions.md
-        run: sudo cp ./develop/conventions.md ./docs/7_develop/
-      - name: Copy contributors.md
-        run: sudo cp ./develop/contributors.md ./docs/7_develop/
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
 
-      # Update links in markdown files
-      - name: Update links in markdown files
-        run: |
-          find ./docs/7_develop/ -type f -name '*.md' -exec sed -i 's/](develop\//](/g' {} +
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v6
-      - name: Build master with Jekyll
-        uses: actions/jekyll-build-pages@v1
+      - name: Set up Python for generated-doc and drift gates
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          source: 'docs'
-          destination: ./_site
-      - run: sudo rm -rf build
-      - run: mkdir build
+          python-version: '3.13'
+
+      - name: Verify the generated documentation pages are fresh
+        run: python scripts/generate_docs.py --check
+
+      - name: Verify immutable supply-chain pins
+        run: python scripts/check_pins.py
+
+      # --- Hugo build ---
+      - name: Setup Go
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.22'
+
+      - name: Setup Hugo
+        uses: peaceiris/actions-hugo@2752ce1d29631191ea3f27c23495fa06139a5b78 # v3
+        with:
+          hugo-version: '0.147.8'
+          extended: true
+
+      - name: Build Hugo site
+        working-directory: docs
+        run: |
+          hugo mod get
+          hugo --minify --baseURL "https://battery-intelligence-lab.github.io/dtw-cpp/"
+
+      - name: Build Pagefind search index
+        working-directory: docs
+        run: npx pagefind@1.3.0 --site public --output-subdir _pagefind
+
+      - name: Verify bundled font license notices in built site
+        run: |
+          test -f docs/public/fonts/OFL-Lato.txt
+          test -f docs/public/fonts/LICENSE-Roboto-Slab.txt
+
+      # --- Doxygen API reference ---
+      - run: mkdir -p build
       - name: Create Doxygen Files
-        uses: mattnotmitt/doxygen-action@v1.12.0
+        uses: mattnotmitt/doxygen-action@b84fe17600245bb5db3d6c247cc274ea98c15a3b # v1.12
         with:
           doxyfile-path: 'docs/Doxyfile'
-      - run: sudo sed -ri 's/<div id="projectname">(.*)/<div id="projectname"><a href="..\/index.html">\1 <\/a>/g' ./build/Doxygen/html/index.html
-      - run: sudo mv ./build/Doxygen/html ./_site/Doxygen
-      - run: sudo cp -r ./media ./_site/Doxygen #Copy media folder into Doxygen folder. 
-      
+      - run: sed -ri 's/<div id="projectname">(.*)/<div id="projectname"><a href="..\/index.html">\1 <\/a>/g' ./build/Doxygen/html/index.html
+      - run: mv ./build/Doxygen/html ./docs/public/Doxygen
+      - run: cp -r ./media ./docs/public/Doxygen
 
-      # Create a coverage report and upload to the website! 
-      - name: update
-        run: sudo apt update
+      # --- C++ build, test, and coverage report ---
+      - name: Install compiler and dependencies
+        run: sudo apt-get update && sudo apt-get install -y gcc-13 g++-13 lcov
 
-      - name: install compiler and dependencies
-        run: sudo apt install gcc-11 g++-11 lcov
-
-      - name: make build directory
-        run: mkdir build_dir
-
-      - name: cmake configure
-        run: cmake .. -DCMAKE_BUILD_TYPE=Debug -DDTWC_ENABLE_COVERAGE:BOOL=TRUE -DDTWC_BUILD_TESTING=ON
-        working-directory: build_dir
+      - name: CMake configure
+        run: >-
+          cmake -B build_dir
+          -DCMAKE_BUILD_TYPE=Debug
+          -DDTWC_ENABLE_COVERAGE:BOOL=TRUE
+          -DDTWC_BUILD_TESTING=ON
+          -DDTWC_BUILD_EXAMPLES=ON
+          -DDTWC_ENABLE_HIGHS=OFF
+          -DDTWC_ENABLE_GUROBI=OFF
+          -DDTWC_ENABLE_LLFIO=OFF
+          -DDTWC_ENABLE_CPUINFO=OFF
         env:
-          CC: gcc-11
-          CXX: g++-11
+          CC: gcc-13
+          CXX: g++-13
 
-      - name: cmake build
-        run: cmake --build . --parallel 2
-        working-directory: build_dir
+      - name: CMake build
+        run: cmake --build build_dir --parallel 2
 
-      - name: cmake test
+      - name: Run tests
         run: ctest -j2 -C Debug --output-on-failure
         working-directory: build_dir
-      
-      - name: upload coverage results
+
+      - name: Execute documented C++ quickstart verbatim
+        run: ./build_dir/bin/example_quickstart tests/conformance/data/conformance_series.csv
+
+      - name: Diff documented CLI flags against live --help
+        run: python scripts/check_docs.py --cli build_dir/bin/dtwc_cl
+
+      # Generate the lcov trace file (also consumed by genhtml below).
+      - name: Generate coverage info
         run: |
-          lcov --directory ./tests --capture --output-file coverage.info
-          lcov --remove coverage.info '*/tests/*' '*/armadillo_bits/*'  '*/eigen-src/*' '/_deps/*' '/usr/*' '*/catch2/*' --output-file coverage.info
+          lcov --directory . --capture --output-file coverage.info
+          lcov --remove coverage.info '*/tests/*' '*/extern/*' '/_deps/*' '/usr/*' '*/catch2/*' --output-file coverage.info
           lcov --list coverage.info
-          bash <(curl https://codecov.io/bash) -f coverage.info
-        env:
-          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
         working-directory: build_dir
 
-      - name: generate html report for website
+      # Task 0.12 supply-chain fix: the previous step fetched Codecov's legacy
+      # shell uploader over the network and piped it straight into a shell WITH
+      # the Codecov token in the environment — i.e. remote code execution and
+      # token exposure on every PR run. Replaced by the official maintained
+      # action below.
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@04b047e8bb82a0c002c8312c1c880fbc6a999d45 # v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: build_dir/coverage.info
+          fail_ci_if_error: false
+
+      - name: Generate LCOV HTML report
         run: genhtml coverage.info -o Coverage
         working-directory: build_dir
-      - run: sudo mv ./build_dir/Coverage ./_site/Coverage
 
-      # # JOSS Paper Compilation Steps
-      # - name: Build draft PDF for JOSS paper
-      #   uses: openjournals/openjournals-draft-action@master
-      #   with:
-      #     journal: joss
-      #     paper-path: joss/paper.md
+      - run: mv ./build_dir/Coverage ./docs/public/Coverage
 
-      # - name: Create directory for JOSS paper
-      #   run: sudo mkdir -p ./_site/pub
+      - name: Check every internal link in the built site
+        run: python scripts/check_site_links.py docs/public --base-path /dtw-cpp/
 
-      # - name: Move JOSS paper to documentation
-      #   run: sudo mv ./joss/paper.pdf ./_site/pub/joss.pdf
-      
-      # Upload the website:
+      # --- Upload combined site artifact ---
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
 
   # Publication job
   publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -118,4 +144,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@cd2ce8fcbc39b97be8ca5fce6e763baed58fa128 # v5

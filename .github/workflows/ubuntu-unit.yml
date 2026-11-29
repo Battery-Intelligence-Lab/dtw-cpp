@@ -1,36 +1,24 @@
 name: Ubuntu unit # adapted from: https://github.com/trase-cpp/trase/tree/master/.github/workflows
 on:
   push:
-    branches:
-      # - main
-      - develop
+    branches: [main, develop]
   pull_request:
-    branches:
-      - '**'
+    branches: [main]
 
 jobs:
   build-and-test:
-    name: Ubuntu unit ${{matrix.CC}}
+    name: Ubuntu unit ${{matrix.CC}}${{ matrix.sanitizer == true && ' (ASan+UBSan)' || '' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - CC: gcc-10
-            CXX: g++-10
-            compiler: gcc-10 g++-10
           - CC: gcc-11
             CXX: g++-11
             compiler: gcc-11 g++-11
           - CC: gcc-12
             CXX: g++-12
             compiler: gcc-12 g++-12
-          - CC: clang-12
-            CXX: clang++-12
-            compiler: clang-12 libomp-12-dev
-          - CC: clang-13
-            CXX: clang++-13
-            compiler: clang-13 libomp-13-dev
           - CC: clang-14
             CXX: clang++-14
             compiler: clang-14 libomp-14-dev
@@ -43,27 +31,30 @@ jobs:
           - CC: clang-17
             CXX: clang++-17
             compiler: clang-17 libomp-17-dev
+          - CC: gcc-12
+            CXX: g++-12
+            compiler: gcc-12 g++-12
+            sanitizer: true
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
 
       - name: update
         run: sudo apt update
 
-      - name: Install Clang 16 or 17
-        if: matrix.CC == 'clang-16' || matrix.CC == 'clang-17'
-        run: |
-          wget https://apt.llvm.org/llvm.sh
-          chmod +x llvm.sh
-          sudo ./llvm.sh $(echo "${{ matrix.CC }}" | cut -d '-' -f 2)
-
       - name: install compiler
-        run: sudo apt install ${{matrix.compiler}}
+        run: sudo apt install -y ${{matrix.compiler}}
 
       - name: make build directory
         run: mkdir build_dir
 
       - name: cmake configure
-        run: cmake .. -DCMAKE_BUILD_TYPE=Debug -DDTWC_BUILD_TESTING=ON
+        run: |
+          if [ "${{ matrix.sanitizer }}" = "true" ]; then
+            cmake .. -DCMAKE_BUILD_TYPE=Debug -DDTWC_BUILD_TESTING=ON \
+              -DDTWC_ENABLE_SANITIZER_ADDRESS=ON -DDTWC_ENABLE_SANITIZER_UNDEFINED=ON
+          else
+            cmake .. -DCMAKE_BUILD_TYPE=Debug -DDTWC_BUILD_TESTING=ON
+          fi
         working-directory: build_dir
         env:
           CC: ${{matrix.CC}}
@@ -73,6 +64,128 @@ jobs:
         run: cmake --build . --parallel 2
         working-directory: build_dir
 
+      # A UBSan report fails the test that reaches it (halt_on_error): the runtime otherwise prints and carries on. Not
+      # -fno-sanitize-recover, whose abort handlers never consult the suppressions (.github/ubsan.supp). Only the
+      # sanitized build reads UBSAN_OPTIONS.
       - name: cmake test
         run: ctest -j2 -C Debug --output-on-failure
         working-directory: build_dir
+        env:
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1:suppressions=${{ github.workspace }}/.github/ubsan.supp
+
+  # Phase-8 finding F9: with DTWC_ENABLE_ARROW defaulting to OFF (CMakeLists.txt:46)
+  # and no workflow ever turning it on, tests/unit/test_io_readers.cpp self-SKIPped in
+  # every gate — the Arrow IPC + Parquet readers had zero CI coverage. This is a
+  # separate job, not a matrix entry, so the Arrow apt install runs once rather than
+  # seven times. The default stays OFF: optional deps remain optional.
+  arrow-and-test:
+    name: Ubuntu unit Arrow+Parquet
+    # Apache publishes packages for Ubuntu 24.04; pin the runner so an
+    # `ubuntu-latest` image rollover cannot outrun that repository.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+
+      - name: update
+        run: sudo apt update
+
+      # Official Apache apt repository (https://arrow.apache.org/install/).
+      #
+      # VERSION SKEW — deliberate, not an oversight. The CPMAddPackage of Arrow in cmake/Dependencies.cmake
+      # pins the CPM *source* build to Arrow 26.0.1; this apt path takes whatever the
+      # repository currently serves, which moves on as Arrow releases. We do NOT pin the apt
+      # version, for three reasons:
+      #   1. Apache prunes old versions from the apt repo, so a pin is a guaranteed
+      #      future hard failure ("Version '...' for 'libarrow-dev' was not found")
+      #      with no upstream remedy other than un-pinning.
+      #   2. The surface the F7 chunked-Parquet hardening depends on —
+      #      parquet::arrow::FileReaderBuilder, parquet::arrow::FileReader and
+      #      FileReader::ReadRowGroups (dtwc/io/parquet_chunk_reader.hpp:190,549,554,653)
+      #      — is long-stable public Parquet C++ API.
+      #   3. An upstream API break that reddens this job is information we want: it is
+      #      precisely the skew signal that the frozen 26.0.1 CPM pin hides.
+      # The honest cost: this job can break from an upstream release we did not choose,
+      # and that break will land on an unrelated PR. If that becomes noisy, pin here to
+      # the then-current libarrow-dev/libparquet-dev version and accept owning the bump.
+      #
+      # The repository bootstrap establishes package-signing trust, so its current bytes
+      # are SHA-256 pinned even though packages from that signed repository intentionally
+      # float. Update the hash only after reviewing a replacement bootstrap package.
+      - name: install Arrow + Parquet
+        run: |
+          set -euo pipefail
+          sudo apt install -y -V ca-certificates lsb-release wget
+          bootstrap=apache-arrow-apt-source-latest-noble.deb
+          wget "https://packages.apache.org/artifactory/arrow/ubuntu/${bootstrap}"
+          echo "5b6bee96ebbda57bc4dbb2dd262b1ecd7aebb63dbc47733e3f1a32ad8148ed81  ${bootstrap}" \
+            | sha256sum --check -
+          sudo apt install -y -V "./${bootstrap}"
+          sudo apt update
+          sudo apt install -y -V libarrow-dev libparquet-dev
+
+      - name: make build directory
+        run: mkdir build_dir
+
+      - name: cmake configure
+        run: |
+          cmake .. -DCMAKE_BUILD_TYPE=Debug -DDTWC_BUILD_TESTING=ON \
+            -DDTWC_ENABLE_ARROW=ON -DDTWC_ENABLE_GUROBI=OFF \
+            -DDTWC_ENABLE_HIGHS=OFF -DDTWC_ENABLE_LLFIO=OFF -DDTWC_ENABLE_CPUINFO=OFF
+        working-directory: build_dir
+
+      - name: cmake build
+        run: cmake --build . --parallel 2
+        working-directory: build_dir
+
+      - name: cmake test
+        run: ctest -j2 -C Debug --output-on-failure
+        working-directory: build_dir
+
+      # THE F9 GATE. `cmake test` above fails any test that SKIPs unless it is MAY_SKIP
+      # (cmake/DtwcTest.cmake), which covers an Arrow build without Parquet: test_io_readers
+      # then runs only its 'Parquet readers are built' SKIP case. It cannot fail a test that
+      # was never registered, and test_io_readers is registered only when dtwc++ publishes
+      # DTWC_HAS_ARROW (the configure log's "Arrow + Parquet linked" is not evidence).
+      - name: assert Arrow suite is registered and ran (F9)
+        run: ctest --test-dir build_dir -C Debug --no-tests=error -R '^test_io_readers$'
+
+      # THE F8 GATE. The CMake script drives six real CLI processes and derives
+      # its counters only after route markers and nine byte comparisons pass.
+      # --no-tests=error makes an omitted conditional registration fail closed.
+      - name: assert FastCLARA resident-stream parity ran (F8)
+        run: |
+          set -euo pipefail
+          ctest --test-dir build_dir -C Debug -V --no-tests=error \
+            -R '^test_fast_clara_parquet_parity$' 2>&1 \
+            | tee build_dir/fast_clara_parquet_parity.log
+          grep -F -- \
+            'F8_PARITY subject=real_dtwc_cl runs=6 route_markers=12/12 parity=9/9 configs=3/3_distinct' \
+            build_dir/fast_clara_parquet_parity.log
+          if grep -Fq '***Skipped' build_dir/fast_clara_parquet_parity.log; then
+            echo '::error::F8 parity target skipped instead of executing.'
+            exit 1
+          fi
+
+  wasm-simd128:
+    name: WebAssembly SIMD128 (Emscripten)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+
+      - name: Install Emscripten and Ninja
+        run: |
+          sudo apt update
+          sudo apt install -y emscripten ninja-build
+
+      - name: Configure and build dtwc_core + dtwc_cli for wasm-simd128
+        run: |
+          emcmake cmake -S . -B build_wasm -GNinja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DDTWC_ALLOW_SEQUENTIAL=ON \
+            -DDTWC_BUILD_TESTING=OFF \
+            -DDTWC_ENABLE_HIGHS=OFF \
+            -DDTWC_ENABLE_GUROBI=OFF \
+            -DDTWC_ENABLE_LLFIO=OFF \
+            -DDTWC_ENABLE_CPUINFO=OFF \
+            -DDTWC_ENABLE_YAML=OFF
+          cmake --build build_wasm --target dtwc_core dtwc_cli --parallel 2

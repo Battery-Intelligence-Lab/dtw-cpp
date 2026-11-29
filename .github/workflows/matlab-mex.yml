@@ -1,0 +1,80 @@
+name: MATLAB MEX
+
+on:
+  push:
+    branches: [main, develop]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  mex:
+    name: MEX on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+
+      - name: Set up MATLAB
+        uses: matlab-actions/setup-matlab@a0180c939fb1a28de13f44f7b778b912384ced1f # v3.0.1
+        with:
+          release: R2024b
+
+      - name: Install macOS OpenMP runtime
+        if: runner.os == 'macOS'
+        run: brew install libomp && brew link --force libomp
+
+      - name: Configure parallel MEX
+        run: >-
+          cmake -S . -B build/mex-ci
+          -DDTWC_BUILD_MATLAB=ON
+          -DDTWC_ENABLE_LLFIO=ON
+          -DDTWC_ENABLE_CPUINFO=ON
+          -DDTWC_ENABLE_YAML=OFF
+          -DDTWC_ENABLE_HIGHS=ON
+          -DDTWC_ENABLE_GUROBI=OFF
+          -DDTWC_BUILD_TESTING=OFF
+          -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build MEX
+        run: cmake --build build/mex-ci --config Release --target dtwc_mex --parallel 2
+
+      # test_cluster_mip filters its cases by assumption when the MEX has no MIP solver, and
+      # assertSuccess does not fail on a filtered case, so the command asserts they ran and passed.
+      - name: Run complete MATLAB contract and OpenMP gate
+        uses: matlab-actions/run-command@bcd446a219949c24051c1d04a4b4e0274c42f23b # v3
+        with:
+          command: >-
+            addpath(fullfile(pwd,'bindings','matlab'));
+            addpath(fullfile(pwd,'build','mex-ci','bin'));
+            files={fullfile(pwd,'tests','matlab','test_dtwc.m'),
+            fullfile(pwd,'tests','matlab','test_cluster_mip.m'),
+            fullfile(pwd,'tests','matlab','test_distance.m'),
+            fullfile(pwd,'tests','matlab','test_mex_input_validation.m'),
+            fullfile(pwd,'tests','matlab','test_contract_parity.m'),
+            fullfile(pwd,'tests','matlab','test_tier1_route_parity.m'),
+            fullfile(pwd,'tests','matlab','test_cdist_and_workflow.m'),
+            fullfile(pwd,'tests','matlab','test_help_text.m'),
+            fullfile(pwd,'tests','conformance','test_conformance.m')};
+            r=runtests(files); assertSuccess(r);
+            m=r(startsWith({r.Name},'test_cluster_mip'));
+            assert(~isempty(m) && all([m.Passed]), 'test_cluster_mip did not run: no MIP solver in the MEX, or its cases were filtered');
+            DTWC_QUICKSTART_CSV=fullfile(pwd,'tests','conformance','data','conformance_series.csv');
+            run(fullfile(pwd,'docs','examples','quickstart.m'));
+            p=dtwc_mex('test_parallelisation');
+            assert(p.available && p.pass && p.threads_engaged>=2);
+
+      - name: Stage MEX binary and third-party license notices
+        shell: bash
+        run: cmake --install build/mex-ci --config Release --component matlab --prefix build/mex-dist
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: dtwc-mex-${{ matrix.os }}
+          path: build/mex-dist/
+          if-no-files-found: error
