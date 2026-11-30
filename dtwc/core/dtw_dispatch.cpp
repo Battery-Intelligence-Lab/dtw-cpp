@@ -338,7 +338,8 @@ void validate(const DistanceConfig &c, bool f32)
                          + (q.zero_allowed ? " must be finite and non-negative." : " must be finite and positive."));
 
   if (p.variant != DTWVariant::Standard && c.missing != MissingStrategy::Error)
-    throw InvalidInput("Non-Standard DTW variants require MissingStrategy::Error.");
+    throw InvalidInput(std::string("Non-Standard DTW variants require the missing strategy 'error', not '")
+                       + std::string(name_of(missing_strategy_names, c.missing)) + "'.");
 
   // A float32 kernel reads the active parameters as floats: one that became 0
   // or inf there would change the recurrence (1/gamma = inf turns Soft-DTW into
@@ -376,10 +377,10 @@ void validate(const DistanceConfig &c, bool f32)
   // WDTW, ADTW, Soft-DTW, MSM and TWE compute an L1 cost: another metric is
   // refused, never answered with the L1 distance.
   if (c.metric != MetricType::L1 && p.variant != DTWVariant::Standard && p.variant != DTWVariant::DDTW)
-    throw InvalidInput(std::string("metric ") + (c.metric == MetricType::SquaredL2 ? "SquaredL2" : "L2")
+    throw InvalidInput(std::string("metric ") + std::string(name_of(metric_names, c.metric))
                        + " is implemented for Standard DTW and DDTW only, but variant = "
                        + std::string(name_of(variant_names, p.variant))
-                       + " was requested. Use metric L1 for this configuration.");
+                       + " was requested. Use metric l1 for this configuration.");
 }
 
 // ----------------------------------------------------------------------------

@@ -12,7 +12,7 @@ import pytest
 import dtwcpp
 
 
-CROSS_PRODUCT = "Non-Standard DTW variants require MissingStrategy::Error."
+CROSS_PRODUCT = "Non-Standard DTW variants require the missing strategy 'error', not 'zero_cost'."
 WHOLE_ROUTES = (
     "missing_property",
     "variant_property",

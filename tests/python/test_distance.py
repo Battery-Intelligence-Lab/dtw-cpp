@@ -64,10 +64,10 @@ REFUSED = [
      "unknown variant 'bogus'. Valid: standard, ddtw, wdtw, adtw, softdtw, msm, twe."),
     ({"wdtw_g": -1.0}, [0], [0], "WDTW g must be finite and non-negative."),
     ({"variant": "ddtw", "missing_strategy": "zero_cost"}, [0], [0],
-     "Non-Standard DTW variants require MissingStrategy::Error."),
+     "Non-Standard DTW variants require the missing strategy 'error', not 'zero_cost'."),
     ({"variant": "wdtw", "metric": "squared_euclidean"}, [0], [0],
-     "metric SquaredL2 is implemented for Standard DTW and DDTW only, but variant = wdtw "
-     "was requested. Use metric L1 for this configuration."),
+     "metric squared_euclidean is implemented for Standard DTW and DDTW only, but variant = wdtw "
+     "was requested. Use metric l1 for this configuration."),
     ({}, GAP_X, GAP_Y, "x[1] is NaN"),
     ({"missing_strategy": "zero_cost"}, GAP_X, [0, 9, math.inf, 0], "y[2] is +inf"),
 ]

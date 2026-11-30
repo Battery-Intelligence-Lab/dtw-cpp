@@ -110,7 +110,7 @@ void check_candidate_rejection_cache(dtwc::Problem &problem, double sentinel)
 }
 
 constexpr const char *cross_product_error =
-  "Non-Standard DTW variants require MissingStrategy::Error.";
+  "Non-Standard DTW variants require the missing strategy 'error', not 'zero_cost'.";
 
 #ifdef DTWC_HAS_MMAP
 void inject_complete_mmap_cache(dtwc::Problem &problem, double sentinel)

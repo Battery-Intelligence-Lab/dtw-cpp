@@ -364,7 +364,7 @@ def test_training_predict_matches_configured_problem_nearest(kwargs, series):
         ({"variant": "unknown"}, "variant"),
         ({"missing_strategy": "unknown"}, "missing_strategy"),
         ({"variant": "msm", "metric": "squared_euclidean"}, "metric"),
-        ({"variant": "msm", "missing_strategy": "zero_cost"}, "MissingStrategy"),
+        ({"variant": "msm", "missing_strategy": "zero_cost"}, "missing strategy"),
     ],
 )
 def test_invalid_semantics_are_refused_by_cpp(kwargs, message):

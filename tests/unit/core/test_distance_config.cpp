@@ -210,11 +210,11 @@ std::vector<Refusal> refusals()
     { "an inactive parameter is checked too", { .variant = { .adtw_penalty = -1 } }, false,
       "ADTW penalty must be finite and non-negative." },
     { "a missing-data strategy takes Standard DTW", { .variant = { .variant = V::WDTW }, .missing = M::ZeroCost },
-      false, "Non-Standard DTW variants require MissingStrategy::Error." },
+      false, "Non-Standard DTW variants require the missing strategy 'error', not 'zero_cost'." },
     { "WDTW, ADTW, Soft-DTW, MSM and TWE take L1", { .variant = { .variant = V::ADTW }, .metric = MetricType::SquaredL2 },
       false,
-      "metric SquaredL2 is implemented for Standard DTW and DDTW only, but variant = adtw was requested. Use "
-      "metric L1 for this configuration." },
+      "metric squared_euclidean is implemented for Standard DTW and DDTW only, but variant = adtw was requested. Use "
+      "metric l1 for this configuration." },
     { "float32 WDTW g", { .variant = { .variant = V::WDTW, .wdtw_g = 1e-300 } }, true, "WDTW g" + f32 },
     { "float32 ADTW penalty", { .variant = { .variant = V::ADTW, .adtw_penalty = 1e300 } }, true,
       "ADTW penalty" + f32 },
