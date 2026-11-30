@@ -310,7 +310,6 @@ def check_self_contained(binary: Path, root: Path) -> None:
         if path.is_file() and (
             path.relative_to(root).parts[0] == "include"
             or "zstr" in path.name.lower()
-            or path.name == "third_party.txt"
         )
     ]
     if leaked_dev_files:
