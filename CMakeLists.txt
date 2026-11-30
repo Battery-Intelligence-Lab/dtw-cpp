@@ -52,6 +52,16 @@ option(DTWC_ENABLE_METAL "Enable Metal GPU acceleration (Apple only)" ${APPLE})
 option(DTWC_ENABLE_ARROW "Link Apache Arrow C++ for Parquet input (Arrow IPC input is read in every build)" OFF)
 option(DTWC_ENABLE_YAML "Accept YAML (as well as TOML) files for dtwc_cl --config" ON)
 
+# The bindings link dtwc_cli (dtwc::run), which links dtwc_io, so Arrow C++, in a build with Arrow: a binding never
+# links Arrow C++ (Python reads Parquet through pyarrow, MATLAB with parquetread), so the two do not share a tree.
+# Refused here, before Arrow is fetched.
+if(DTWC_ENABLE_ARROW AND (DTWC_BUILD_PYTHON OR DTWC_BUILD_MATLAB))
+  message(FATAL_ERROR
+    "DTWC_ENABLE_ARROW=ON with DTWC_BUILD_PYTHON or DTWC_BUILD_MATLAB: the bindings link the CLI library, which links "
+    "Arrow C++ in this build, and they read Parquet through pyarrow (Python) and parquetread (MATLAB) instead.\n"
+    "  Configure the bindings in a build tree with -DDTWC_ENABLE_ARROW=OFF (the default), and Arrow in another.")
+endif()
+
 # Parallelism is a hard requirement, not a silent-optional: if OpenMP is not
 # found the configure FAILS (dtwc/CMakeLists.txt) unless this explicit opt-out is
 # given. With it ON, the build proceeds single-threaded with a loud warning and
@@ -473,15 +483,6 @@ endif()
 
 if(DTWC_BUILD_MATLAB)
   add_subdirectory(bindings/matlab)
-endif()
-
-# The bindings link dtwc_cli (dtwc::run), which links dtwc_io, so Arrow C++, in a build with Arrow: a binding never
-# links Arrow C++ (Python reads Parquet through pyarrow, MATLAB with parquetread), so the two do not share a tree.
-if((DTWC_BUILD_PYTHON OR DTWC_BUILD_MATLAB) AND TARGET dtwc_io)
-  message(FATAL_ERROR
-    "DTWC_ENABLE_ARROW=ON with DTWC_BUILD_PYTHON or DTWC_BUILD_MATLAB: the bindings link the CLI library, which links "
-    "Arrow C++ in this build, and they read Parquet through pyarrow (Python) and parquetread (MATLAB) instead.\n"
-    "  Configure the bindings in a build tree with -DDTWC_ENABLE_ARROW=OFF (the default), and Arrow in another.")
 endif()
 
 if(PROJECT_IS_TOP_LEVEL AND NOT TARGET write-licenses)
