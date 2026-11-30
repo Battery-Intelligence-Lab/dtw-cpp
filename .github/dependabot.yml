@@ -5,6 +5,7 @@ updates:
 
   - package-ecosystem: "github-actions"
     directory: "/"
+    target-branch: develop
     schedule:
       interval: "weekly"
 
@@ -13,5 +14,6 @@ updates:
   # receive no automated security/version updates.
   - package-ecosystem: "pip"
     directory: "/"
+    target-branch: develop
     schedule:
       interval: "weekly"
