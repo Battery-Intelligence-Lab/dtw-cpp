@@ -10,7 +10,6 @@ import numpy as np
 import dtwcpp
 
 # Create two time series
-np.random.seed(42)
 t = np.linspace(0, 4 * np.pi, 200)
 x = np.sin(t)
 y = np.sin(t + 0.5)  # phase-shifted version
@@ -31,11 +30,12 @@ print(f"Banded DTW (b=20): {d_banded:.4f}")
 d_ddtw = dtwcpp.distance.dtw(x, y, variant="ddtw")
 print(f"DDTW (derivative): {d_ddtw:.4f}")
 
-# WDTW — Weighted DTW (penalizes off-diagonal alignment)
+# WDTW — Weighted DTW (weights a step by its distance from the diagonal): a larger g
+# makes off-diagonal steps relatively costlier and lowers the absolute value of long series
 d_wdtw_lo = dtwcpp.distance.dtw(x, y, variant="wdtw", wdtw_g=0.01)
 d_wdtw_hi = dtwcpp.distance.dtw(x, y, variant="wdtw", wdtw_g=0.5)
-print(f"WDTW (g=0.01):    {d_wdtw_lo:.4f}  (lenient)")
-print(f"WDTW (g=0.50):    {d_wdtw_hi:.4f}  (strict)")
+print(f"WDTW (g=0.01):    {d_wdtw_lo:.4g}")
+print(f"WDTW (g=0.50):    {d_wdtw_hi:.4g}")
 
 # ADTW — Amerced DTW (penalizes non-diagonal steps)
 d_adtw_lo = dtwcpp.distance.dtw(x, y, variant="adtw", adtw_penalty=0.1)
