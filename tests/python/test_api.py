@@ -800,6 +800,37 @@ class TestApiFreezeSurface:
         with pytest.raises(TypeError, match="dtype"):
             prob_f32.set_data(f32, dtype="float32")
 
+    def test_set_data_takes_a_dataset_with_its_own_ndim_and_dtype(self):
+        rng = np.random.default_rng(12)
+        X3 = rng.standard_normal((6, 10, 3))
+
+        ds3 = dtwcpp.load(X3, ndim=3)
+        prob3 = dtwcpp.Problem("set_data_ndim3")
+        prob3.set_data(ds3)
+        assert prob3.size == 6
+        assert len(prob3.series(0)) == 10 * 3  # interleaved, not flattened to ndim 1 of 10
+        with pytest.raises(dtwcpp.InvalidInput, match="ndim"):
+            prob3.set_data(ds3, ndim=1)
+
+        ds32 = dtwcpp.load(X3[:, :, 0], dtype="float32")
+        prob32 = dtwcpp.Problem("set_data_f32_dataset")
+        prob32.set_data(ds32)
+        assert prob32.series(0) == ds32.as_data().series(0)  # the float32 values
+        assert prob32.series(0) != X3[0, :, 0].tolist()
+        with pytest.raises(dtwcpp.InvalidInput, match="dtype"):
+            prob32.set_data(ds32, dtype="float64")
+
+        # A Data carries its own options: any explicit ndim or dtype is refused, even the defaults.
+        with pytest.raises(TypeError, match="ndim"):
+            prob3.set_data(ds3.as_data(), ndim=1)
+        with pytest.raises(TypeError, match="dtype"):
+            prob32.set_data(ds32.as_data(), dtype="float64")
+
+        # Raw series: None means ndim 1 and float64.
+        raw = dtwcpp.Problem("set_data_raw")
+        raw.set_data(X3[:, :, 0])
+        assert raw.series(0) == X3[0, :, 0].tolist()
+
     def test_result_exposes_method_iterations_converged_and_device_ordinal(self, monkeypatch):
         res = dtwcpp.cluster(_two_groups(), k=2, method="pam")
         assert res.device == "cpu"

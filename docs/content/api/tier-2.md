@@ -69,7 +69,7 @@ disp(result.medoid_indices); disp(result.total_cost); disp(dtwc.davies_bouldin(p
 | | C++ `dtwc::Problem` | Python `dtwcpp.Problem` | MATLAB `dtwc.Problem` |
 |---|---|---|---|
 | create | `Problem("name")`, `Problem("name", loader)` (a `DataLoader`) | `Problem("name", device="cpu")` | `dtwc.Problem('name', 'Device', 'cpu')` |
-| series | `set_data(Data)` | `set_data(series, names=None, ndim=1, dtype="float64")` | `set_data(X, names, ndim, dtype)` (`names`: cellstr or `string` array; `dtype`: `'float64'`/`'double'` or `'float32'`/`'single'`) |
+| series | `set_data(Data)` | `set_data(series, names=None, ndim=None, dtype=None)` | `set_data(X, names, ndim, dtype)` (`names`: cellstr or `string` array; `dtype`: `'float64'`/`'double'` or `'float32'`/`'single'`) |
 | read | `size()`, `series(i)`, `series_name(i)`, `data()` | `size`, `series(i)`, `series_name(i)` | `size()` |
 | k | `set_n_clusters(k)`, `n_clusters()` | the same | the same |
 | method of `cluster()` | `set_method(Method)`, `method()` | `set_method(Method)`, `method` | `set_method(name)` |

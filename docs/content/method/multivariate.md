@@ -167,7 +167,7 @@ ds = dtwcpp.load(X_3d, ndim=3)
 res = dtwcpp.cluster(ds, k=2)
 ```
 
-For Tier 2 (`Problem`), `Data` carries `ndim`; passing raw vectors to `Problem.set_data(series, names)` uses its default `ndim=1`, so pass a constructed `Data` object with `prob.set_data(data)`.
+For Tier 2 (`Problem`), `Data` carries `ndim`; passing raw vectors to `Problem.set_data(series, names)` reads them with `ndim=1` unless `ndim` is given, and a `Data` or `Dataset` (from `load`) keeps its own `ndim`: `prob.set_data(data)`.
 
 ```python
 import dtwcpp

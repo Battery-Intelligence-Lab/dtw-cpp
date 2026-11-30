@@ -263,16 +263,19 @@ from dtwcpp.io import (
 _set_data = Problem.set_data
 
 
-def _problem_set_data(self, series, names=None, ndim=1, dtype="float64"):
+def _problem_set_data(self, series, names=None, ndim=None, dtype=None):
     """Set the time series: a :class:`Data`, a 2-D array (one series per row), a
     3-D ``(n_series, n_steps, ndim)`` array when ``ndim > 1``, a list of 1-D
     arrays or lists (series of any lengths), a pandas DataFrame (one series per
     row, named by its index) or an Arrow array. ``names`` default to the series'
     ordinals; ``ndim > 1`` reads each row as interleaved multivariate steps;
-    ``dtype`` (``"float64"`` or ``"float32"``) sets the storage precision. A
-    Data carries its own names, ndim and dtype."""
+    ``dtype`` (``"float64"`` or ``"float32"``) sets the storage precision; left at
+    None, they are 1 and ``"float64"`` for raw series. A :class:`Data` carries its
+    own names, ndim and dtype and takes none of the three; a :class:`Dataset`
+    (from :func:`load`) keeps the ndim and dtype it was made with, and an ``ndim``
+    or ``dtype`` that contradicts them raises InvalidInput."""
     if isinstance(series, Data):
-        if names is not None or ndim != 1 or dtype != "float64":
+        if names is not None or ndim is not None or dtype is not None:
             raise TypeError("Problem.set_data: a Data carries its own names, ndim and dtype; "
                             "pass names, ndim and dtype with raw series only.")
         return _set_data(self, series)
