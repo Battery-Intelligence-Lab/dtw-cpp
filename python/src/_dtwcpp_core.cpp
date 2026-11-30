@@ -959,7 +959,7 @@ NB_MODULE(_dtwcpp_core, m)
         throw dtwc::InvalidInput("data_from_arrow_c_array: null Arrow stream capsule.");
       }
       nb::gil_scoped_release release;
-      return dtwc::io::data_from_arrow_stream(stream, 1, precision);
+      return dtwc::io::data_from_arrow_stream(stream, precision);
     }
 
     if (!nb::hasattr(obj, "__arrow_c_array__"))

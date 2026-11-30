@@ -141,7 +141,7 @@ Data read_array(const ArrowSchema *schema, const ArrowArray *array, std::vector<
 
 /// The series of every batch left in `stream`, each value as T.
 template <typename T>
-Data read_batches(ArrowArrayStream *stream, const ArrowSchema &schema, std::size_t ndim)
+Data read_batches(ArrowArrayStream *stream, const ArrowSchema &schema)
 {
   std::vector<std::vector<T>> series;
   std::vector<std::string> names;
@@ -161,7 +161,7 @@ Data read_batches(ArrowArrayStream *stream, const ArrowSchema &schema, std::size
     } bguard{ &batch };
     append_series(&schema, &batch, series, names);
   }
-  return Data(std::move(series), std::move(names), ndim);
+  return Data(std::move(series), std::move(names));
 }
 
 } // namespace
@@ -175,7 +175,7 @@ Data data_from_arrow(const ArrowSchema *schema, const ArrowArray *array,
                                            : read_array<data_t>(schema, array, std::move(names));
 }
 
-Data data_from_arrow_stream(ArrowArrayStream *stream, std::size_t ndim, core::Precision dtype)
+Data data_from_arrow_stream(ArrowArrayStream *stream, core::Precision dtype)
 {
   if (stream == nullptr || stream->release == nullptr)
     fail("data_from_arrow_stream: null or already-released Arrow stream.");
@@ -195,8 +195,8 @@ Data data_from_arrow_stream(ArrowArrayStream *stream, std::size_t ndim, core::Pr
     ~SchemaGuard() { release_arrow(s, nullptr); }
   } scguard{ &schema };
 
-  return dtype == core::Precision::Float32 ? read_batches<float>(stream, schema, ndim)
-                                           : read_batches<data_t>(stream, schema, ndim);
+  return dtype == core::Precision::Float32 ? read_batches<float>(stream, schema)
+                                           : read_batches<data_t>(stream, schema);
 }
 
 void release_arrow(ArrowSchema *schema, ArrowArray *array) noexcept

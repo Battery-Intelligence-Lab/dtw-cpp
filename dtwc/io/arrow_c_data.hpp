@@ -8,7 +8,7 @@
  * with the vendored, dependency-free nanoarrow (dtwc/extern/nanoarrow), so no
  * Arrow C++ / pyarrow is required at build or run time.
  *
- * Accepted layouts (data_from_arrow's series are univariate, ndim = 1; data_from_arrow_stream takes an ndim):
+ * Accepted layouts (the series are univariate, ndim = 1):
  *   - list<floating> / large_list<floating>: one series per list element.
  *   - struct< name: utf8/large_utf8 (optional), <list-of-floating> >: the list
  *     child supplies the series, the utf8 child (if present) supplies names.
@@ -76,14 +76,11 @@ Data data_from_arrow(const ArrowSchema *schema, const ArrowArray *array,
  * afterwards.
  *
  * @param stream Borrowed-then-consumed ArrowArrayStream*.
- * @param ndim   Features per time step: each series holds ndim values per step.
  * @param dtype  The precision the series are stored in.
- * @throws dtwc::InvalidInput on stream error, unsupported schema, nulls, or a
- *         series length not divisible by ndim; dtwc::IOError on list offsets
- *         outside the values.
+ * @throws dtwc::InvalidInput on stream error, unsupported schema or nulls;
+ *         dtwc::IOError on list offsets outside the values.
  */
-Data data_from_arrow_stream(ArrowArrayStream *stream, std::size_t ndim = 1,
-                            core::Precision dtype = core::Precision::Float64);
+Data data_from_arrow_stream(ArrowArrayStream *stream, core::Precision dtype = core::Precision::Float64);
 
 /**
  * @brief Release a borrowed Arrow schema/array pair (calls their C release
