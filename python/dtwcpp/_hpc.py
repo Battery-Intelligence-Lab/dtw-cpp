@@ -152,6 +152,63 @@ def gpu_request(gpu_device=None):
     return request
 
 
+def _find_bash():
+    """Return a working bash executable path (preferring Git Bash over WSL stubs on Windows)."""
+    if os.name != "nt":
+        return shutil.which("bash")
+
+    candidates = []
+    seen = set()
+
+    def add(path):
+        if path:
+            norm = os.path.normcase(os.path.abspath(path))
+            if norm not in seen and os.path.isfile(path):
+                seen.add(norm)
+                candidates.append(path)
+
+    git = shutil.which("git")
+    if git:
+        git_root = os.path.dirname(os.path.dirname(os.path.abspath(git)))
+        add(os.path.join(git_root, "bin", "bash.exe"))
+        add(os.path.join(git_root, "usr", "bin", "bash.exe"))
+
+    for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")):
+        if base:
+            add(os.path.join(base, "Git", "bin", "bash.exe"))
+            add(os.path.join(base, "Git", "usr", "bin", "bash.exe"))
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if local_app_data:
+        add(os.path.join(local_app_data, "Programs", "Git", "bin", "bash.exe"))
+        add(os.path.join(local_app_data, "Programs", "Git", "usr", "bin", "bash.exe"))
+
+    sys_root = os.path.normcase(os.path.abspath(os.environ.get("SystemRoot", r"C:\Windows")))
+    wsl_stub = os.path.join(sys_root, "system32", "bash.exe")
+    deferred = []
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        if not entry:
+            continue
+        cand = os.path.join(entry, "bash.exe")
+        if os.path.normcase(os.path.abspath(cand)) == wsl_stub:
+            deferred.append(cand)
+        else:
+            add(cand)
+    add(shutil.which("bash"))
+    for cand in deferred:
+        add(cand)
+
+    for cand in candidates:
+        try:
+            probe = subprocess.run(
+                [cand, "-c", "uname -s"], check=False, capture_output=True, text=True, timeout=10,
+            )
+        except OSError:
+            continue
+        if probe.returncode == 0 and probe.stdout.strip():
+            return cand
+    return None
+
+
 class SlurmRemoteRunner:
     """Thin wrapper around the packaged slurm_remote.sh (ssh + rsync + sbatch).
 
@@ -167,7 +224,7 @@ class SlurmRemoteRunner:
         """Refuse, before anything is written or sent, a device='hpc' this
         machine cannot drive: no bash, no wrapper, or no .env."""
         from dtwcpp import DeviceError
-        if shutil.which("bash") is None:
+        if _find_bash() is None:
             raise DeviceError(
                 "device='hpc' needs bash: on Windows install Git Bash (ships ssh + rsync)."
             )
@@ -187,7 +244,8 @@ class SlurmRemoteRunner:
     def _run(self, *args, timeout=None):
         # The wrapper resolves its project directory from DTWC_REPO_ROOT; pass
         # ours so an ambient value cannot point it at another .env.
-        return subprocess.run(["bash", self.wrapper, *args],
+        bash = _find_bash() or "bash"
+        return subprocess.run([bash, self.wrapper, *args],
                               cwd=self.repo_root, capture_output=True, text=True,
                               env={**os.environ, "DTWC_REPO_ROOT": self.repo_root},
                               timeout=timeout)

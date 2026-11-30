@@ -17,6 +17,7 @@
 #include <nanobind/stl/vector.h>
 #include <nanobind/stl/filesystem.h>
 #include <nanobind/stl/pair.h>
+#include <nanobind/stl/optional.h>
 #include <nanobind/stl/shared_ptr.h> // _run hands dtwcpp._mip.solve the run's own Problem, to co-own
 
 #ifdef _OPENMP
@@ -1402,13 +1403,13 @@ NB_MODULE(_dtwcpp_core, m)
   // DTW barycenters
   // =========================================================================
 
-  m.def("dtw_barycenter", [](const dtwc::Problem &prob, const std::vector<dtwc::index_t> &indices, std::size_t target_length, const dtwc::algorithms::BarycenterOptions &options) {
+  m.def("dtw_barycenter", [](const dtwc::Problem &prob, const std::vector<dtwc::index_t> &indices, std::size_t target_length, std::optional<dtwc::algorithms::BarycenterOptions> options) {
     nb::gil_scoped_release release;
-    return dtwc::algorithms::dtw_barycenter(prob, indices, target_length, options); }, "prob"_a, "series_indices"_a, "target_length"_a, "options"_a = dtwc::algorithms::BarycenterOptions{}, "Compute an SSG, DBA, or soft-DTW barycenter for selected series.");
+    return dtwc::algorithms::dtw_barycenter(prob, indices, target_length, options.value_or(dtwc::algorithms::BarycenterOptions{})); }, "prob"_a, "series_indices"_a, "target_length"_a, "options"_a = nb::none(), "Compute an SSG, DBA, or soft-DTW barycenter for selected series.");
 
-  m.def("barycenter_kmeans", [](const dtwc::Problem &prob, const dtwc::algorithms::BarycenterClusteringOptions &options) {
+  m.def("barycenter_kmeans", [](const dtwc::Problem &prob, std::optional<dtwc::algorithms::BarycenterClusteringOptions> options) {
     nb::gil_scoped_release release;
-    return dtwc::algorithms::barycenter_kmeans(prob, options); }, "prob"_a, "options"_a = dtwc::algorithms::BarycenterClusteringOptions{}, "Cluster univariate series around sequence-valued DTW barycenters.");
+    return dtwc::algorithms::barycenter_kmeans(prob, options.value_or(dtwc::algorithms::BarycenterClusteringOptions{})); }, "prob"_a, "options"_a = nb::none(), "Cluster univariate series around sequence-valued DTW barycenters.");
 
   // =========================================================================
   // Checkpointing
@@ -1497,9 +1498,9 @@ NB_MODULE(_dtwcpp_core, m)
   // Hierarchical clustering
   // =========================================================================
 
-  m.def("build_dendrogram", [](dtwc::Problem &prob, const dtwc::algorithms::HierarchicalOptions &opts) {
+  m.def("build_dendrogram", [](dtwc::Problem &prob, std::optional<dtwc::algorithms::HierarchicalOptions> opts) {
     nb::gil_scoped_release release;
-    return dtwc::algorithms::build_dendrogram(prob, opts); }, "prob"_a, "opts"_a = dtwc::algorithms::HierarchicalOptions{},
+    return dtwc::algorithms::build_dendrogram(prob, opts.value_or(dtwc::algorithms::HierarchicalOptions{})); }, "prob"_a, "opts"_a = nb::none(),
         "Build a hierarchical dendrogram from a Problem.\n\n"
         "Fills the distance matrix first if it is not filled.\n"
         "Returns a Dendrogram containing N-1 merge steps in merge order.\n"

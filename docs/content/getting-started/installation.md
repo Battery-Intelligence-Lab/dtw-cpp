@@ -72,7 +72,7 @@ To add sanitizer instrumentation in a developer build, pass `-DDTWC_DEV_MODE=ON`
 
 ### Linux (Debian / Ubuntu 20.04+)
 
-DTWC++ requires CMake 3.26 or newer and a C++20-capable compiler. Distribution packages that do not meet those floors must be upgraded before configuring the project. Install a newer GCC or Clang when the distribution compiler is too old; CI builds with GCC 11 and 12 and Clang 14–17 (as well as Emscripten for WebAssembly SIMD128; maintainer builds also check GCC 13 and Clang 21; Windows CI checks MSVC, while release Windows wheels and `dtwc_cl.exe` are built with LLVM `clang-cl`).
+DTWC++ requires CMake 3.26 or newer and a C++20-capable compiler. Distribution packages that do not meet those floors must be upgraded before configuring the project. Install a newer GCC or Clang when the distribution compiler is too old; CI builds with GCC 11 and 12 and Clang 16–19 (as well as Emscripten for WebAssembly SIMD128; maintainer builds also check GCC 13 and Clang 21; Windows CI checks MSVC, while release Windows wheels and `dtwc_cl.exe` are built with LLVM `clang-cl`).
 
 ```bash
 sudo apt update

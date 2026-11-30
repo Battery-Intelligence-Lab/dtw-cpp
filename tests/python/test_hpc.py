@@ -257,16 +257,28 @@ class TestJobToml:
 # ---------------------------------------------------------------------------
 # The wrapper and the job script, behind local stand-ins for the cluster
 # ---------------------------------------------------------------------------
+_BASH = _hpc._find_bash()
+_BASH_IS_WSL = (
+    os.name == "nt"
+    and _BASH is not None
+    and subprocess.run(
+        [_BASH, "-c", "uname -s"], check=True, capture_output=True, text=True,
+    ).stdout.strip().lower().startswith("linux")
+)
+
+
+def _write_lf(path, text):
+    with Path(path).open("w", encoding="utf-8", newline="\n") as stream:
+        stream.write(text)
+
+
 def _bash_path(path):
     """Translate an absolute Windows path for Git Bash or WSL bash."""
     path = Path(path).resolve().as_posix()
     if os.name != "nt" or len(path) < 3 or path[1:3] != ":/":
         return path
-    uname = subprocess.run(
-        ["bash", "-c", "uname -s"], check=True, capture_output=True, text=True,
-    ).stdout.strip().lower()
     drive, suffix = path[0].lower(), path[2:]
-    return f"/mnt/{drive}{suffix}" if uname.startswith("linux") else f"/{drive}{suffix}"
+    return f"/mnt/{drive}{suffix}" if _BASH_IS_WSL else f"/{drive}{suffix}"
 
 
 def _packaged_job():
@@ -299,7 +311,7 @@ def _isolated_slurm_wrapper(tmp_path):
     for build in ("htc-cpu", "htc-gpu"):
         remote_binary = remote / f"src/build-{build}/bin/dtwc_cl"
         remote_binary.parent.mkdir(parents=True)
-        remote_binary.write_text("#!/bin/sh\n", encoding="utf-8", newline="\n")
+        _write_lf(remote_binary, "#!/bin/sh\n")
         remote_binary.chmod(0o755)
     (project / ".env").write_text(
         "SLURM_USER=test_user\n"
@@ -311,24 +323,19 @@ def _isolated_slurm_wrapper(tmp_path):
     fake_bin = tmp_path / "fake-bin"
     fake_bin.mkdir()
     fake_ssh = fake_bin / "ssh"
-    fake_ssh.write_text(
-        "#!/usr/bin/env bash\nexec sh -c \"${2:-}\"\n",
-        encoding="utf-8", newline="\n",
-    )
+    _write_lf(fake_ssh, "#!/usr/bin/env bash\nexec sh -c \"${2:-}\"\n")
     fake_ssh.chmod(0o755)
     for transfer_name in ("rsync", "scp"):
         transfer = fake_bin / transfer_name
-        transfer.write_text(
-            "#!/usr/bin/env bash\nexit 0\n", encoding="utf-8", newline="\n",
-        )
+        _write_lf(transfer, "#!/usr/bin/env bash\nexit 0\n")
         transfer.chmod(0o755)
     capture = tmp_path / "sbatch-args.txt"
     fake_sbatch = fake_bin / "sbatch"
-    fake_sbatch.write_text(
+    _write_lf(
+        fake_sbatch,
         "#!/usr/bin/env bash\n"
         "printf '%s\\n' \"$@\" > \"$CAPTURE_SBATCH\"\n"
         "echo 12345\n",
-        encoding="utf-8", newline="\n",
     )
     fake_sbatch.chmod(0o755)
     return wrapper, fake_bin, capture
@@ -467,17 +474,17 @@ class TestSlurmRunner:
 class TestSlurmLastMile:
     """Pin runner exports and job-script flags without contacting SLURM."""
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     def test_build_profile_injection_is_rejected_before_ssh(self, tmp_path):
         wrapper, fake_bin, _ = _isolated_slurm_wrapper(tmp_path)
         injected = tmp_path / "build-profile-injected.txt"
         ssh_called = tmp_path / "ssh-called.txt"
         fake_ssh = fake_bin / "ssh"
-        fake_ssh.write_text(
+        _write_lf(
+            fake_ssh,
             "#!/usr/bin/env bash\n"
             "printf called > \"$SSH_CALLED\"\n"
             "exec sh -c \"${2:-}\"\n",
-            encoding="utf-8", newline="\n",
         )
         malicious = (
             f"htc-cpu'; touch {_bash_path(injected)}; echo 'injected"
@@ -489,7 +496,7 @@ class TestSlurmLastMile:
             f"{shlex.quote(malicious)}"
         )
         completed = subprocess.run(
-            ["bash", "-c", command], check=False, capture_output=True,
+            [_BASH, "-c", command], check=False, capture_output=True,
             text=True, encoding="utf-8", errors="replace",
         )
         assert completed.returncode != 0
@@ -497,17 +504,17 @@ class TestSlurmLastMile:
         assert not ssh_called.exists()
         assert not injected.exists()
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     def test_benchmark_gpu_type_injection_is_rejected_before_ssh(self, tmp_path):
         wrapper, fake_bin, _ = _isolated_slurm_wrapper(tmp_path)
         injected = tmp_path / "gpu-type-injected.txt"
         ssh_called = tmp_path / "ssh-called.txt"
         fake_ssh = fake_bin / "ssh"
-        fake_ssh.write_text(
+        _write_lf(
+            fake_ssh,
             "#!/usr/bin/env bash\n"
             "printf called > \"$SSH_CALLED\"\n"
             "exec sh -c \"${2:-}\"\n",
-            encoding="utf-8", newline="\n",
         )
         malicious = f"a100; touch {_bash_path(injected)}; #"
         command = (
@@ -517,7 +524,7 @@ class TestSlurmLastMile:
             f"submit-benchmark-gpu {shlex.quote(malicious)}"
         )
         completed = subprocess.run(
-            ["bash", "-c", command], check=False, capture_output=True,
+            [_BASH, "-c", command], check=False, capture_output=True,
             text=True, encoding="utf-8", errors="replace",
         )
         assert completed.returncode != 0
@@ -525,7 +532,7 @@ class TestSlurmLastMile:
         assert not ssh_called.exists()
         assert not injected.exists()
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     @pytest.mark.parametrize(
         ("build_args", "profile"),
         [
@@ -548,7 +555,7 @@ class TestSlurmLastMile:
             f"exec bash {shlex.quote(_bash_path(wrapper))} build {build_args}"
         )
         completed = subprocess.run(
-            ["bash", "-c", command], check=False, capture_output=True,
+            [_BASH, "-c", command], check=False, capture_output=True,
             text=True, encoding="utf-8", errors="replace",
         )
         assert completed.returncode == 0, completed.stdout + completed.stderr
@@ -556,7 +563,7 @@ class TestSlurmLastMile:
         exports = next(arg for arg in args if arg.startswith("--export="))
         assert f"DTWC_BUILD_PROFILE={profile}" in exports
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     @pytest.mark.parametrize(
         ("args", "message"),
         [
@@ -579,7 +586,7 @@ class TestSlurmLastMile:
             f"exec bash {shlex.quote(_bash_path(wrapper))} build {args}"
         )
         completed = subprocess.run(
-            ["bash", "-c", command], check=False, capture_output=True,
+            [_BASH, "-c", command], check=False, capture_output=True,
             text=True, encoding="utf-8", errors="replace",
         )
         if message is not None:
@@ -600,7 +607,7 @@ class TestSlurmLastMile:
             assert "--partition=interactive" in sbatch_args
             assert exports.endswith(",DTWC_BUILD_DIR=build-htc-gpu,DTWC_NATIVE_CPU=ON")
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     def test_a_crlf_table_reads_as_the_lf_one(self, tmp_path):
         """An editor that saves gpu_devices.txt with CRLF must not let bash take
         a refused type's '-' as a request, nor pass a CR to sbatch."""
@@ -616,7 +623,7 @@ class TestSlurmLastMile:
                 f"submit-benchmark-gpu {gpu_type}"
             )
             outcomes.append(subprocess.run(
-                ["bash", "-c", command], check=False, capture_output=True,
+                [_BASH, "-c", command], check=False, capture_output=True,
                 text=True, encoding="utf-8", errors="replace",
             ))
         assert outcomes[0].returncode != 0 and "below the 8.0" in outcomes[0].stderr
@@ -625,7 +632,7 @@ class TestSlurmLastMile:
         assert [arg for arg in args if arg.startswith(("--gres=", "--constraint="))] \
             == _hpc.gpu_request("l40s")
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     @pytest.mark.parametrize("mode", ["cpu", "gpu", "bogus"])
     def test_a_smoke_mode_reaches_sbatch(self, tmp_path, mode):
         """submit-smoke <mode> runs smoke.slurm with MODE; the GPU mode asks for
@@ -637,7 +644,7 @@ class TestSlurmLastMile:
             f"exec bash {shlex.quote(_bash_path(wrapper))} submit-smoke {mode}"
         )
         completed = subprocess.run(
-            ["bash", "-c", command], check=False, capture_output=True,
+            [_BASH, "-c", command], check=False, capture_output=True,
             text=True, encoding="utf-8", errors="replace",
         )
         if mode == "bogus":
@@ -651,7 +658,7 @@ class TestSlurmLastMile:
         gpu_args = [arg for arg in args if arg.startswith(("--gres=", "--constraint="))]
         assert gpu_args == (_hpc.gpu_request() if mode == "gpu" else [])
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     @pytest.mark.parametrize("gpu_type", ["", "a100", "l40s", "h100"])
     def test_documented_benchmark_gpu_types_are_exact_argv(
         self, tmp_path, gpu_type,
@@ -665,7 +672,7 @@ class TestSlurmLastMile:
             f"submit-benchmark-gpu{type_arg}"
         )
         completed = subprocess.run(
-            ["bash", "-c", command], check=False, capture_output=True,
+            [_BASH, "-c", command], check=False, capture_output=True,
             text=True, encoding="utf-8", errors="replace",
         )
         assert completed.returncode == 0, completed.stdout + completed.stderr
@@ -674,7 +681,7 @@ class TestSlurmLastMile:
         gpu_args = [arg for arg in args if arg.startswith(("--gres=", "--constraint="))]
         assert gpu_args == _hpc.gpu_request(gpu_type or None)
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     def test_commented_empty_optional_config_is_really_empty(self, tmp_path):
         wrapper, fake_bin, _ = _isolated_slurm_wrapper(tmp_path)
         env_file = wrapper.parents[2] / ".env"
@@ -688,12 +695,12 @@ class TestSlurmLastMile:
             f"exec bash {shlex.quote(_bash_path(wrapper))} test"
         )
         completed = subprocess.run(
-            ["bash", "-c", command], check=False, capture_output=True,
+            [_BASH, "-c", command], check=False, capture_output=True,
             text=True, encoding="utf-8", errors="replace",
         )
         assert completed.returncode == 0, completed.stdout + completed.stderr
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     @pytest.mark.parametrize(
         ("key", "value"),
         [
@@ -716,11 +723,11 @@ class TestSlurmLastMile:
             stream.write(f"{key}={value}\n")
         ssh_called = tmp_path / "ssh-called.txt"
         fake_ssh = fake_bin / "ssh"
-        fake_ssh.write_text(
+        _write_lf(
+            fake_ssh,
             "#!/usr/bin/env bash\n"
             "printf called > \"$SSH_CALLED\"\n"
             "exit 0\n",
-            encoding="utf-8", newline="\n",
         )
         command = (
             f"export PATH={shlex.quote(_bash_path(fake_bin))}:\"$PATH\"; "
@@ -728,14 +735,14 @@ class TestSlurmLastMile:
             f"exec bash {shlex.quote(_bash_path(wrapper))} test"
         )
         completed = subprocess.run(
-            ["bash", "-c", command], check=False, capture_output=True,
+            [_BASH, "-c", command], check=False, capture_output=True,
             text=True, encoding="utf-8", errors="replace",
         )
         assert completed.returncode != 0
         assert key in completed.stderr
         assert not ssh_called.exists()
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     def test_unsafe_job_id_is_rejected_before_remote_shell(self, tmp_path):
         """download-cluster's one argument, the job ID, crosses the shell."""
         wrapper, fake_bin, _ = _isolated_slurm_wrapper(tmp_path)
@@ -747,14 +754,14 @@ class TestSlurmLastMile:
             f"{shlex.quote(malicious)}"
         )
         completed = subprocess.run(
-            ["bash", "-c", command], check=False, capture_output=True,
+            [_BASH, "-c", command], check=False, capture_output=True,
             text=True, encoding="utf-8", errors="replace",
         )
         assert completed.returncode != 0
         assert "job ID" in completed.stderr
         assert not injected.exists()
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     @pytest.mark.parametrize(
         ("args", "message"),
         [
@@ -774,32 +781,29 @@ class TestSlurmLastMile:
         wrapper, fake_bin, _ = _isolated_slurm_wrapper(tmp_path)
         ssh_called = tmp_path / "ssh-called.txt"
         fake_ssh = fake_bin / "ssh"
-        fake_ssh.write_text(
-            "#!/usr/bin/env bash\nprintf called > \"$SSH_CALLED\"\nexit 97\n",
-            encoding="utf-8", newline="\n",
-        )
+        _write_lf(fake_ssh, "#!/usr/bin/env bash\nprintf called > \"$SSH_CALLED\"\nexit 97\n")
         command = (
             f"export PATH={shlex.quote(_bash_path(fake_bin))}:\"$PATH\"; "
             f"export SSH_CALLED={shlex.quote(_bash_path(ssh_called))}; "
             f"exec bash {shlex.quote(_bash_path(wrapper))} submit-job {args}"
         )
         completed = subprocess.run(
-            ["bash", "-c", command], cwd=wrapper.parents[2], check=False,
+            [_BASH, "-c", command], cwd=wrapper.parents[2], check=False,
             capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
         assert completed.returncode != 0
         assert message in completed.stderr
         assert not ssh_called.exists()
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     def test_allocator_traversal_output_is_rejected_before_submit(self, tmp_path):
         wrapper, fake_bin, capture = _isolated_slurm_wrapper(tmp_path)
         remote = _bash_path(tmp_path / "remote")
         fake_mktemp = fake_bin / "mktemp"
-        fake_mktemp.write_text(
+        _write_lf(
+            fake_mktemp,
             "#!/usr/bin/env bash\n"
             f"echo {shlex.quote(remote + '/data/userjobs/job.ABCDEFGH/../../src')}\n",
-            encoding="utf-8", newline="\n",
         )
         fake_mktemp.chmod(0o755)
         command = (
@@ -808,27 +812,27 @@ class TestSlurmLastMile:
             f"exec bash {shlex.quote(_bash_path(wrapper))} submit-job run"
         )
         completed = subprocess.run(
-            ["bash", "-c", command], cwd=wrapper.parents[2], check=False,
+            [_BASH, "-c", command], cwd=wrapper.parents[2], check=False,
             capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
         assert completed.returncode != 0
         assert "allocator returned an unsafe path" in completed.stderr
         assert not capture.exists()
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     def test_configured_cluster_status_failure_is_not_unscoped(self, tmp_path):
         wrapper, fake_bin, _ = _isolated_slurm_wrapper(tmp_path)
         env_file = wrapper.parents[2] / ".env"
         with env_file.open("a", encoding="utf-8", newline="\n") as stream:
             stream.write("SLURM_CLUSTER=arc\n")
         fake_squeue = fake_bin / "squeue"
-        fake_squeue.write_text(
+        _write_lf(
+            fake_squeue,
             "#!/usr/bin/env bash\n"
             "case \" $* \" in\n"
             "  *' --clusters=arc '*) exit 7 ;;\n"
             "  *) echo 'unscoped empty queue'; exit 0 ;;\n"
             "esac\n",
-            encoding="utf-8", newline="\n",
         )
         fake_squeue.chmod(0o755)
         command = (
@@ -836,13 +840,13 @@ class TestSlurmLastMile:
             f"exec bash {shlex.quote(_bash_path(wrapper))} status"
         )
         completed = subprocess.run(
-            ["bash", "-c", command], check=False, capture_output=True,
+            [_BASH, "-c", command], check=False, capture_output=True,
             text=True, encoding="utf-8", errors="replace",
         )
         assert completed.returncode == 7
         assert "unscoped empty queue" not in completed.stdout
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     def test_safe_optional_config_reaches_sbatch_as_single_argv(self, tmp_path):
         """The optional settings, the .env partition and the GPU request, its
         constraint's '|' included, reach sbatch as single arguments; the job
@@ -860,7 +864,7 @@ class TestSlurmLastMile:
             )
         binary = tmp_path / "remote/src/build-l40s/bin/dtwc_cl"
         binary.parent.mkdir(parents=True)
-        binary.write_text("#!/bin/sh\n", encoding="utf-8", newline="\n")
+        _write_lf(binary, "#!/bin/sh\n")
         binary.chmod(0o755)
         command = (
             f"export PATH={shlex.quote(_bash_path(fake_bin))}:\"$PATH\"; "
@@ -869,7 +873,7 @@ class TestSlurmLastMile:
             "--gpu-device l40s"
         )
         completed = subprocess.run(
-            ["bash", "-c", command], cwd=wrapper.parents[2], check=False,
+            [_BASH, "-c", command], cwd=wrapper.parents[2], check=False,
             capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
         assert completed.returncode == 0, completed.stdout + completed.stderr
@@ -881,7 +885,7 @@ class TestSlurmLastMile:
             == _hpc.gpu_request("l40s")
         assert sbatch_args[-2].endswith(",DTWC_BUILD=l40s")
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     def test_each_submission_uploads_its_run_to_a_fresh_directory(self, tmp_path):
         """The run directory and the job script sbatch runs go to one new remote
         directory per submission; the upload is local and option-terminated."""
@@ -889,9 +893,9 @@ class TestSlurmLastMile:
         transfer_capture = tmp_path / "transfer-args.txt"
         script_capture = tmp_path / "script-transfer-args.txt"
         for tool, variable in (("rsync", "CAPTURE_TRANSFER"), ("scp", "CAPTURE_SCRIPT")):
-            (fake_bin / tool).write_text(
+            _write_lf(
+                fake_bin / tool,
                 f"#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" > \"${variable}\"\n",
-                encoding="utf-8", newline="\n",
             )
         command = (
             f"export PATH={shlex.quote(_bash_path(fake_bin))}:\"$PATH\"; "
@@ -903,7 +907,7 @@ class TestSlurmLastMile:
         remote_dirs = []
         for _ in range(2):
             completed = subprocess.run(
-                ["bash", "-c", command], cwd=wrapper.parents[2], check=False,
+                [_BASH, "-c", command], cwd=wrapper.parents[2], check=False,
                 capture_output=True, text=True, encoding="utf-8", errors="replace",
             )
             assert completed.returncode == 0, completed.stdout + completed.stderr
@@ -920,7 +924,7 @@ class TestSlurmLastMile:
             remote_dirs.append(remote_dir)
         assert remote_dirs[0] != remote_dirs[1]
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     def test_exact_download_cannot_fall_back_to_stale_labels(self, tmp_path):
         wrapper, fake_bin, _ = _isolated_slurm_wrapper(tmp_path)
         project = wrapper.parents[2]
@@ -928,23 +932,20 @@ class TestSlurmLastMile:
         stale.parent.mkdir(parents=True)
         stale.write_text("stale", encoding="utf-8")
         fake_rsync = fake_bin / "rsync"
-        fake_rsync.write_text(
-            "#!/usr/bin/env bash\nexit 23\n",
-            encoding="utf-8", newline="\n",
-        )
+        _write_lf(fake_rsync, "#!/usr/bin/env bash\nexit 23\n")
         command = (
             f"export PATH={shlex.quote(_bash_path(fake_bin))}:\"$PATH\"; "
             f"exec bash {shlex.quote(_bash_path(wrapper))} "
             "download-cluster 123"
         )
         completed = subprocess.run(
-            ["bash", "-c", command], cwd=project, check=False,
+            [_BASH, "-c", command], cwd=project, check=False,
             capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
         assert completed.returncode == 23
         assert not stale.exists()
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     @pytest.mark.parametrize("extra", ["", "newer-key = 1\n"])
     def test_the_job_runs_job_toml_on_the_named_build(self, tmp_path, dtwc_cl, extra):
         """cluster_generic.slurm runs build-$DTWC_BUILD's dtwc_cl on
@@ -968,15 +969,15 @@ class TestSlurmLastMile:
             )
         else:
             shim = f'#!/usr/bin/env bash\nexec {shlex.quote(bash_bin)} "$@"\n'
-        binary.write_text(shim, encoding="utf-8", newline="\n")
+        _write_lf(binary, shim)
         binary.chmod(0o755)
         run = tmp_path / "run"
         run.mkdir()
         _hpc.write_series_tsv([[0.0, 0.1], [0.1, 0.0], [9.0, 9.1], [9.1, 9.0]],
                               run / "input.tsv")
-        (run / "job.toml").write_text(
+        _write_lf(
+            run / "job.toml",
             'input = "input.tsv"\nn-clusters = 2\nname = "job"\n' + extra,
-            encoding="utf-8", newline="\n",
         )
         job_env = {
             "SLURM_SUBMIT_DIR": _bash_path(tmp_path), "SLURM_JOB_ID": "123",
@@ -984,7 +985,7 @@ class TestSlurmLastMile:
         }
         exports = " ".join(f"{key}={shlex.quote(value)}" for key, value in job_env.items())
         completed = subprocess.run(
-            ["bash", "-c", f"export {exports}; exec bash {shlex.quote(_bash_path(_packaged_job()))}"],
+            [_BASH, "-c", f"export {exports}; exec bash {shlex.quote(_bash_path(_packaged_job()))}"],
             check=False, capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
         labels = tmp_path / "results/cluster_123/job_labels.csv"
@@ -1000,7 +1001,7 @@ class TestSlurmLastMile:
 class TestPackagedWrapper:
     """device='hpc' needs no source checkout: the wrapper is package data."""
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     @pytest.mark.skipif(
         os.name == "nt",
         reason="Git Bash started from Python puts its own ssh/scp ahead of the "
@@ -1044,9 +1045,7 @@ class TestPackagedWrapper:
         }
         for name, body in tools.items():
             tool = fake_bin / name
-            tool.write_text(
-                f"#!/usr/bin/env bash\n{body}\n", encoding="utf-8", newline="\n",
-            )
+            _write_lf(tool, f"#!/usr/bin/env bash\n{body}\n")
             tool.chmod(0o755)
         monkeypatch.chdir(tmp_path)
         monkeypatch.setenv("DTWC_REPO_ROOT", str(project))
@@ -1071,7 +1070,7 @@ class TestPackagedWrapper:
         assert run.startswith(f"{_bash_path(remote)}/data/userjobs/job.")
         assert sbatch[-2] == f"--export=ALL,DTWC_JOB={run},DTWC_BUILD=htc-cpu"
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     @pytest.mark.parametrize("command", ["upload", "submit-benchmark-cpu"])
     def test_checkout_run_ignores_an_ambient_repo_root(self, tmp_path, command):
         """scripts/slurm/slurm_remote.sh (the benchmark skill's entry point)
@@ -1089,9 +1088,9 @@ class TestPackagedWrapper:
         )
         sent = tmp_path / "sent.txt"
         for tool in ("scp", "rsync"):
-            (fake_bin / tool).write_text(
+            _write_lf(
+                fake_bin / tool,
                 "#!/usr/bin/env bash\nprintf '%s\\n' \"$@\" >> \"$CAPTURE_SENT\"\n",
-                encoding="utf-8", newline="\n",
             )
         command_line = (
             f"export PATH={shlex.quote(_bash_path(fake_bin))}:\"$PATH\"; "
@@ -1101,7 +1100,7 @@ class TestPackagedWrapper:
             f"exec bash {shlex.quote(_bash_path(wrapper))} {command}"
         )
         completed = subprocess.run(
-            ["bash", "-c", command_line], cwd=tmp_path, check=False,
+            [_BASH, "-c", command_line], cwd=tmp_path, check=False,
             capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
         assert completed.returncode == 0, completed.stdout + completed.stderr
@@ -1183,7 +1182,7 @@ class TestLocalRoundTrip:
         it and writes the same line back."""
         line = "name = " + _hpc._toml_value('q"b\\s\t\x01\x7f é#,[x]')
         job = tmp_path / "job.toml"
-        job.write_text(line + "\n", encoding="utf-8", newline="\n")
+        _write_lf(job, line + "\n")
         printed = subprocess.run(
             [dtwc_cl, "--config", str(job), "--print-config"],
             check=True, capture_output=True,

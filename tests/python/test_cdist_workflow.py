@@ -21,15 +21,27 @@ import dtwcpp
 from dtwcpp import _hpc
 
 
+_BASH = _hpc._find_bash()
+_BASH_IS_WSL = (
+    os.name == "nt"
+    and _BASH is not None
+    and subprocess.run(
+        [_BASH, "-c", "uname -s"], check=True, capture_output=True, text=True,
+    ).stdout.strip().lower().startswith("linux")
+)
+
+
+def _write_lf(path, text):
+    with Path(path).open("w", encoding="utf-8", newline="\n") as stream:
+        stream.write(text)
+
+
 def _bash_path(path):
     path = Path(path).resolve().as_posix()
     if os.name != "nt" or len(path) < 3 or path[1:3] != ":/":
         return path
-    uname = subprocess.run(
-        ["bash", "-c", "uname -s"], check=True, capture_output=True, text=True
-    ).stdout.strip().lower()
     drive, suffix = path[0].lower(), path[2:]
-    return f"/mnt/{drive}{suffix}" if uname.startswith("linux") else f"/{drive}{suffix}"
+    return f"/mnt/{drive}{suffix}" if _BASH_IS_WSL else f"/{drive}{suffix}"
 
 
 class TestCdist:
@@ -294,7 +306,7 @@ class TestHpcExtensions:
         assert captured["files"] == ["input", "job.toml"]
         assert 'input = "input"' in captured["job_toml"]
 
-    @pytest.mark.skipif(shutil.which("bash") is None, reason="bash unavailable")
+    @pytest.mark.skipif(_BASH is None, reason="bash unavailable")
     def test_slurm_account_qos_and_modules_validation(self, tmp_path):
         root = Path(__file__).resolve().parents[2]
         project = tmp_path / "proj"
@@ -306,26 +318,23 @@ class TestHpcExtensions:
         remote = tmp_path / "remote"
         b = remote / "src/build-htc-cpu/bin/dtwc_cl"
         b.parent.mkdir(parents=True)
-        b.write_text("#!/bin/sh\n", encoding="utf-8", newline="\n")
+        _write_lf(b, "#!/bin/sh\n")
         b.chmod(0o755)
-        (project / ".env").write_text(
+        _write_lf(
+            project / ".env",
             "SLURM_USER=u\nSLURM_HOST=h\n"
             f"SLURM_REMOTE_BASE={_bash_path(remote)}\n"
             "SLURM_ACCOUNT=engs-ox\n"
             "SLURM_QOS=normal\n"
             "SLURM_MODULES=GCC/13.2.0 CUDA/12.4\n",
-            encoding="utf-8",
-            newline="\n",
         )
         fake_bin = tmp_path / "fbin"
         fake_bin.mkdir()
-        (fake_bin / "ssh").write_text('#!/usr/bin/env bash\nexec sh -c "${2:-}"\n', encoding="utf-8", newline="\n")
+        _write_lf(fake_bin / "ssh", '#!/usr/bin/env bash\nexec sh -c "${2:-}"\n')
         for t in ("rsync", "scp"):
-            (fake_bin / t).write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8", newline="\n")
+            _write_lf(fake_bin / t, "#!/usr/bin/env bash\nexit 0\n")
         cap = tmp_path / "sbatch.txt"
-        (fake_bin / "sbatch").write_text(
-            '#!/usr/bin/env bash\nprintf "%s\\n" "$@" > "$CAP"\necho 42\n', encoding="utf-8", newline="\n"
-        )
+        _write_lf(fake_bin / "sbatch", '#!/usr/bin/env bash\nprintf "%s\\n" "$@" > "$CAP"\necho 42\n')
         for p in fake_bin.iterdir():
             p.chmod(0o755)
 
@@ -335,7 +344,7 @@ class TestHpcExtensions:
             f"export CAP={shlex.quote(_bash_path(cap))}; "
             f"exec bash {shlex.quote(_bash_path(wrapper))} submit-job run"
         )
-        res = subprocess.run(["bash", "-c", cmd], cwd=project, capture_output=True, text=True, encoding="utf-8")
+        res = subprocess.run([_BASH, "-c", cmd], cwd=project, capture_output=True, text=True, encoding="utf-8")
         assert res.returncode == 0, res.stdout + res.stderr
         sbatch_args = cap.read_text(encoding="utf-8").splitlines()
         assert "--account=engs-ox" in sbatch_args

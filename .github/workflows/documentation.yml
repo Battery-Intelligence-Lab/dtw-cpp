@@ -96,7 +96,10 @@ jobs:
       - name: CMake configure
         run: >-
           cmake -B build_dir
-          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DDTWC_ENABLE_IPO=OFF
+          -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O1 -g"
+          -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O1 -g"
           -DDTWC_ENABLE_COVERAGE:BOOL=TRUE
           -DDTWC_BUILD_TESTING=ON
           -DDTWC_BUILD_EXAMPLES=ON
@@ -112,7 +115,7 @@ jobs:
         run: cmake --build build_dir --parallel 2
 
       - name: Run tests
-        run: ctest -j2 -C Debug --output-on-failure
+        run: ctest -j2 -C RelWithDebInfo --output-on-failure
         working-directory: build_dir
 
       - name: Execute documented C++ quickstart verbatim
@@ -124,9 +127,9 @@ jobs:
       # Generate the lcov trace file (also consumed by genhtml below).
       - name: Generate coverage info
         run: |
-          lcov --directory . --capture --output-file coverage.info
-          lcov --remove coverage.info '*/tests/*' '*/extern/*' '/_deps/*' '/usr/*' '*/catch2/*' --output-file coverage.info
-          lcov --list coverage.info
+          lcov --gcov-tool gcov-13 --directory . --capture --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused
+          lcov --remove coverage.info '*/tests/*' '*/extern/*' '*/_deps/*' '/usr/*' '*/catch2/*' --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused
+          lcov --list coverage.info --ignore-errors inconsistent,mismatch,negative,unused
         working-directory: build_dir
 
       - name: Upload coverage to Codecov
@@ -137,7 +140,7 @@ jobs:
           fail_ci_if_error: false
 
       - name: Generate LCOV HTML report
-        run: genhtml coverage.info -o Coverage
+        run: genhtml coverage.info -o Coverage --ignore-errors inconsistent,mismatch,negative,unused
         working-directory: build_dir
 
       - run: mv ./build_dir/Coverage ./docs/public/Coverage
@@ -253,7 +256,10 @@ jobs:
         if: steps.check_hugo.outputs.has_hugo == 'true'
         run: >-
           cmake -B build_dir
-          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DDTWC_ENABLE_IPO=OFF
+          -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O1 -g"
+          -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O1 -g"
           -DDTWC_ENABLE_COVERAGE:BOOL=TRUE
           -DDTWC_BUILD_TESTING=ON
           -DDTWC_BUILD_EXAMPLES=ON
@@ -271,16 +277,16 @@ jobs:
 
       - name: Run tests (sibling)
         if: steps.check_hugo.outputs.has_hugo == 'true'
-        run: ctest -j2 -C Debug --output-on-failure
+        run: ctest -j2 -C RelWithDebInfo --output-on-failure
         working-directory: build_dir
 
       - name: Generate sibling LCOV report
         if: steps.check_hugo.outputs.has_hugo == 'true'
         working-directory: build_dir
         run: |
-          lcov --directory . --capture --output-file coverage.info
-          lcov --remove coverage.info '*/tests/*' '*/extern/*' '/_deps/*' '/usr/*' '*/catch2/*' --output-file coverage.info
-          genhtml coverage.info -o Coverage
+          lcov --gcov-tool gcov-13 --directory . --capture --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused
+          lcov --remove coverage.info '*/tests/*' '*/extern/*' '*/_deps/*' '/usr/*' '*/catch2/*' --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused
+          genhtml coverage.info -o Coverage --ignore-errors inconsistent,mismatch,negative,unused
           mv ./Coverage ../docs/public/Coverage
 
       - name: Check internal links in sibling site

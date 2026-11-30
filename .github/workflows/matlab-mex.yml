@@ -75,6 +75,9 @@ jobs:
           OMP_NUM_THREADS: '2'
         with:
           command: >-
+            fprintf('Before: numcores=%d maxNumCompThreads=%d OMP_NUM_THREADS=%s\n', feature('numcores'), maxNumCompThreads, getenv('OMP_NUM_THREADS'));
+            maxNumCompThreads(2);
+            fprintf('After: maxNumCompThreads=%d\n', maxNumCompThreads);
             addpath(fullfile(pwd,'bindings','matlab'));
             addpath(fullfile(pwd,'build','mex-ci','bin'));
             files={fullfile(pwd,'tests','matlab','test_dtwc.m'),
