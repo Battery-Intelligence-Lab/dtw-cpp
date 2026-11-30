@@ -190,9 +190,8 @@ class DTWClustering(ClusterMixin, TransformerMixin, BaseEstimator):
             "msm_c": self.msm_c, "twe_nu": self.twe_nu, "twe_lambda": self.twe_lambda,
         }
 
-    def _config(self, device):
-        """The C++ Config of this estimator; C++ reads and checks every value.
-        ``device`` None leaves the CPU (an hpc fit computes remotely)."""
+    def _config(self):
+        """The C++ Config of this estimator; C++ reads and checks every value."""
         from dtwcpp import _dtwcpp_core
         from dtwcpp._api import _set_key
         config = _dtwcpp_core.Config()
@@ -213,9 +212,6 @@ class DTWClustering(ClusterMixin, TransformerMixin, BaseEstimator):
             "ram_limit": self.ram_limit,
             **self._distance(),
         }
-        if device is not None:
-            settings["device"] = device
-            settings["fallback"] = self.fallback
         if self._precomputed():
             del settings["metric"]  # the distances are given, not computed
         for key, value in settings.items():
@@ -234,7 +230,7 @@ class DTWClustering(ClusterMixin, TransformerMixin, BaseEstimator):
         if not isinstance(self.dtype, str):
             raise TypeError(f"dtype must be a string such as 'float32', got {type(self.dtype).__name__}")
         _dtwcpp_core._dtype(self.dtype)
-        config = self._config(None)
+        config = self._config()
         _validate_config_values(config)
 
         backend, _ = _resolve_device(device, bool(self.fallback))
@@ -421,12 +417,8 @@ class DTWClustering(ClusterMixin, TransformerMixin, BaseEstimator):
         return -float(np.min(self.transform(X), axis=1).sum())
 
     def __sklearn_tags__(self):
-        """Native sklearn >= 1.6 tags, with a fallback for older versions."""
-        try:
-            tags = super().__sklearn_tags__()
-        except AttributeError:  # sklearn < 1.6 or the dependency-free stub
-            return {"requires_y": False, "pairwise": self._precomputed(),
-                    "allow_nan": False, "non_deterministic": False}
+        """Native sklearn >= 1.6 tags (older versions read _more_tags)."""
+        tags = super().__sklearn_tags__()
         tags.input_tags.two_d_array = True
         tags.input_tags.allow_nan = False
         tags.input_tags.pairwise = self._precomputed()
