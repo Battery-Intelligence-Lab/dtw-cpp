@@ -398,7 +398,7 @@ TEST_CASE("bind() reads every option, alias and choice dtwc_cl --help lists", "[
       ++choices;
     }
   }
-  CHECK(choices >= 100);
+  CHECK(choices >= 60); // one {spelling->name,...} group per enum option
 
   // dtwc_cl lists every key bind() has: its options are bind()'s.
   std::set<std::string> unlisted;
@@ -480,6 +480,19 @@ TEST_CASE("dtwc_cl runs a v1.0.0 command line and refuses its range of k", "[con
   CHECK(range.exit_code != 0);
   CHECK(range.err.find("Run dtwc_cl once per k instead: -k 3, ..., -k 5.") != std::string::npos);
   CHECK_FALSE(fs::exists(scratch.path / "range"));
+}
+
+TEST_CASE("dtwc_cl refuses a bad enum value with the name's own message and exit code 1", "[config][cli]")
+{
+  const ScratchDirectory scratch{ "config_spellings_bad_choice" };
+  for (const char *option : { "--method", "--solver", "--linkage" }) {
+    const CommandResult bad = run({ cli_executable().string(), option, "foo" }, scratch.path);
+    INFO(option << "\nstdout:\n" << bad.out << "\nstderr:\n" << bad.err);
+    CHECK(bad.exit_code == 1);
+    CHECK(bad.err.rfind("Error: unknown ", 0) == 0);
+    CHECK(bad.err.find("'foo'. Valid: ") != std::string::npos);
+    CHECK(bad.err.find("FAILED") == std::string::npos);
+  }
 }
 
 TEST_CASE("to_config_text quotes TOML keyword-like string values and --config handles UTF-8 BOM / rejects UTF-16 BOM",

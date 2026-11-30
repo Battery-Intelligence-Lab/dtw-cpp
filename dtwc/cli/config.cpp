@@ -98,7 +98,8 @@ std::map<std::string, std::string> choices(const Name<E> (&table)[N])
 }
 
 /// Binds an enum field: CLI11 maps each spelling, ignoring case, to its
-/// canonical name, which parse_name() turns into the value.
+/// canonical name, which parse_name() turns into the value. A spelling CLI11 does
+/// not know passes through unchanged, so parse_name() refuses it with its own message.
 template <class E, std::size_t N>
 CLI::Option *key(CLI::App &app, const std::string &flags, E &field, const Name<E> (&table)[N],
                  std::string_view what, const std::string &help,
@@ -109,7 +110,7 @@ CLI::Option *key(CLI::App &app, const std::string &flags, E &field, const Name<E
                             flags, [&field, &table, what](const std::string &text) {
                               field = parse_name(table, text, what);
                             }, help)
-                          ->transform(CLI::CheckedTransformer(choices(table), CLI::ignore_case))
+                          ->transform(CLI::Transformer(choices(table), CLI::ignore_case))
                           ->default_function([&field, &table] { return std::string(name_of(table, field)); })
                           ->capture_default_str();
   if (string_options != nullptr) string_options->insert(option);
