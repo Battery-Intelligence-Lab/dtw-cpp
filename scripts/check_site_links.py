@@ -59,7 +59,7 @@ def main() -> int:
         parser_ = References()
         parser_.feed(html_file.read_text(encoding="utf-8", errors="replace"))
         relative = relative_path.as_posix()
-        page_url = "/" + relative
+        page_url = args.base_path + relative
         if page_url.endswith("index.html"):
             page_url = page_url[:-len("index.html")]
         for attr, raw in parser_.values:
@@ -67,8 +67,10 @@ def main() -> int:
             if parsed.scheme or parsed.netloc or raw.startswith(("#", "mailto:", "tel:", "data:")):
                 continue
             resolved = urlsplit(urljoin(page_url, raw)).path
-            if resolved.startswith(args.base_path):
-                resolved = "/" + resolved[len(args.base_path):].lstrip("/")
+            if not resolved.startswith(args.base_path):
+                failures.append(f"{relative}: {attr}={raw!r} leaves the site root {args.base_path}")
+                continue
+            resolved = "/" + resolved[len(args.base_path):]
             if resolved in {"", "/"}:
                 resolved = "/index.html"
             if not target_exists(public, resolved):
