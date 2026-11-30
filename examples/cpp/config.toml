@@ -86,6 +86,10 @@ n-samples = 5
 # Random seed: PAM, OneBatchPAM, CLARA and the MIP warm start.
 seed = 42
 
+# --- Hierarchical linkage (only used when method = "hierarchical") ---
+# "single", "complete" or "average".
+linkage = "average"
+
 # --- Checkpointing ---
 # Uncomment to enable checkpoint save/resume:
 # checkpoint = "./checkpoints"
