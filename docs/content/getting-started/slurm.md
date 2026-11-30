@@ -45,8 +45,7 @@ cp scripts/slurm/env.example .env
 
 The wrapper validates every consumed value before its first SSH or transfer
 call. Configure proxy jumps, identity files, and authentication in your SSH
-client; `SLURM_GATEWAY`, `SLURM_SSH_KEY`, and `SLURM_PASSWORD` are advisory
-template entries and are not read by the wrapper.
+client (`~/.ssh/config`).
 
 ## Quick Start
 
