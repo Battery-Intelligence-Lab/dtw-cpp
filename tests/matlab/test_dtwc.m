@@ -121,9 +121,11 @@ function test_a_negative_entry_is_refused_and_a_nan_one_computed(testCase)
 %   The oracle of a computed pair is dtwc.distance.dtw, the per-pair route.
     X = [0 1 3 2; 1 2 0 1; 4 0 2 2];
     D = dtwc.compute_distance_matrix(X);
+    D_old = D;
     D(1, 2) = -1; D(2, 1) = -1;
     prob = dtwc.Problem('not_computed');
     prob.set_data(X);
+    prob.set_distance_matrix(D_old);
     try
         prob.set_distance_matrix(D);
         verifyFail(testCase, 'a -1 entry was read as a distance');
@@ -132,6 +134,8 @@ function test_a_negative_entry_is_refused_and_a_nan_one_computed(testCase)
         verifySubstring(testCase, err.message, 'is -1; no distance is negative');
         verifySubstring(testCase, err.message, 'D(D < 0) = NaN');
     end
+    verifyTrue(testCase, prob.is_distance_matrix_filled());  % a refused matrix leaves the old one
+    verifyEqual(testCase, prob.distance_matrix(), D_old);
     D(D < 0) = NaN;
     prob.set_distance_matrix(D);
     verifyFalse(testCase, prob.is_distance_matrix_filled());

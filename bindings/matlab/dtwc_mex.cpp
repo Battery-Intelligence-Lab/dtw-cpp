@@ -561,7 +561,7 @@ constexpr dtwc::Name<Key> distance_keys[]{
   { "TweLambda", Key::TweLambda },
 };
 
-/// Cross-collection cdist settings: distance_keys + MvMode, Device, GpuPrecision, GpuShare, Fallback, MatrixDtype.
+/// Cross-collection cdist settings: distance_keys + Device, GpuPrecision, GpuShare, Fallback, MatrixDtype.
 constexpr dtwc::Name<Key> cdist_keys[]{
   { "Variant", Key::Variant },
   { "Band", Key::Band },
@@ -1232,8 +1232,8 @@ static void cmd_Problem_set_distance_matrix(int nlhs, mxArray *plhs[], int nrhs,
   else
     check_sym(mxGetDoubles(prhs[2]));
 
-  auto &dm = prob.writable_distance_matrix();
-  dm.resize(N);
+  // Built apart and refused before it replaces the Problem's matrix: a refusal leaves the old one in place.
+  dtwc::core::DistanceMatrix dm(N, prob.matrix_dtype());
   const auto copy = [&](const auto *data) {
     for (size_t i = 0; i < N; ++i) {
       for (size_t j = 0; j <= i; ++j) {
@@ -1250,8 +1250,10 @@ static void cmd_Problem_set_distance_matrix(int nlhs, mxArray *plhs[], int nrhs,
   else
     copy(mxGetDoubles(prhs[2]));
   // A complete matrix is filled; NaN entries are computed on first use.
-  if (dm.all_computed("Problem.set_distance_matrix", "Mark a pair still to compute with NaN: D(D < 0) = NaN."))
-    prob.fill_distance_matrix();
+  const bool complete =
+    dm.all_computed("Problem.set_distance_matrix", "Mark a pair still to compute with NaN: D(D < 0) = NaN.");
+  prob.writable_distance_matrix() = std::move(dm);
+  if (complete) prob.fill_distance_matrix();
 }
 
 // =========================================================================
@@ -1415,10 +1417,8 @@ constexpr dtwc::Name<CheckpointField> checkpoint_field_names[] = {
   { "directory", CheckpointField::Directory },
   { "save_interval", CheckpointField::SaveInterval },
   { "enabled", CheckpointField::Enabled },
-  { "Directory", CheckpointField::Directory },
   { "SaveInterval", CheckpointField::SaveInterval },
   { "RowInterval", CheckpointField::SaveInterval },
-  { "Enabled", CheckpointField::Enabled },
 };
 
 /// set_checkpoint(handle, struct) -- writes Problem::checkpoint, which
@@ -1852,8 +1852,8 @@ static mxArray *execute_mex_run(dtwc::Config &config, const mxArray *source_mx, 
 /// dtwc.device()'s unless Device names one; the run is named Name, else `name` (the Dataset's), else as dtwc_cl names it
 /// (run_name). dtwc::apply checks every key on a Problem of no series before anything is read, so a bad value reads as
 /// apply says it, whatever the input (run's own check would name dtwc_cl's flags). The Result is stored under a handle
-/// before any output is made; the labels and medoids come back 1-based, the device as device_text writes it, the report
-/// '' under NoReport. MIP solves on the HiGHS this MEX links: no external solver.
+/// after the output struct is built; the labels and medoids come back 1-based, the device as device_text writes it,
+/// the report '' under NoReport. MIP solves on the HiGHS this MEX links: no external solver.
 static void cmd_run_workflow(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 {
   (void)nlhs;
@@ -1907,7 +1907,7 @@ static void cmd_Result_delete(int nlhs, mxArray *plhs[], int nrhs, const mxArray
   HandleManager<dtwc::Result>::destroy(get_handle(prhs[1]));
 }
 
-/// read_data(path, skip_cols, skip_rows, delimiter, dtype) -> {series}, {names}:
+/// read_data(path, skip_cols, skip_rows, delimiter, dtype) -> {series}, {names}, ndim:
 /// dtwc::read_data, for CSV/TSV text, folders of it and Arrow IPC, each series a
 /// double row, or single for dtype 'float32' (each value the double parse rounded).
 /// An Arrow IPC file's Data is a view of it: its names are read through name(i).
