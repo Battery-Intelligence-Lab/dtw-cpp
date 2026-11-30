@@ -325,10 +325,10 @@ public:
   }
 
   /// Mutable vector access (owned Float64 series only). series(i) reads a
-  /// series in every storage mode.
+  /// Float64 series in every storage mode; data().series_f32(i) a Float32 one.
   /// Call refresh_distance_matrix() after mutating values: the distance matrix,
   /// on the heap or mapped, holds the distances of the series as they were.
-  /// @throws InvalidInput on a view, Float32 or metadata-only store.
+  /// @throws InvalidInput on a view or a Float32 store.
   auto &p_vec(size_t i)
   {
     require_owned_storage("Problem::p_vec", true);
