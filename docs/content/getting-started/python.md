@@ -74,11 +74,14 @@ Parameters:
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `series` | list of list/array | required | Input time series |
+| `series` | `Dataset`, `Data`, 2-D/3-D array, list of 1-D arrays, DataFrame or Arrow array | required | Input time series |
 | `band` | int | `-1` | Sakoe-Chiba band width (`-1` = full DTW) |
 | `metric` | str | `"l1"` | `"l1"`, `"euclidean"` or `"squared_euclidean"` |
 | `device` | str | `None` | `"cpu"`, `"gpu"`, `"gpu:N"` (`"cuda"` / `"cuda:N"` are aliases), `"cpu+gpu"`, `"cpu+gpu:N"` (CUDA only); `None` uses `dtwcpp.device()` |
 | `matrix_dtype` | str | `"float64"` | `"float64"` or `"float32"`: the matrix's value type and the array's dtype; `"float32"` takes half the memory, each distance rounded to a float |
+| `ndim` | int | `None` | Channels per timestep of multivariate series (`None`: a `Dataset`/`Data`'s own `ndim`, else 1) |
+| `dtype` | str | `None` | The series' storage precision, `"float64"` or `"float32"` (`None`: a `Dataset`/`Data`'s own, else `"float64"`) |
+| `fallback` | bool | `False` | A GPU `device` that cannot be honoured computes on the CPU, saying so on stderr, instead of raising `DeviceError` |
 
 ### Cross-collection distance matrix (`cdist`)
 
@@ -151,6 +154,9 @@ print(f"Iterations:     {clf.n_iter_}")
 | `random_state` | int | `None` | The seed; `None` is `dtwcpp.DEFAULT_RANDOM_SEED` (42) |
 | `device` | str | `None` | Local `"cpu"`/`"gpu"`/`"cuda:N"`/`"cpu+gpu"`, or whole-job `"hpc"` offload |
 | `fallback` | bool | `False` | A GPU `device` that cannot be honoured computes on the CPU, saying so on stderr, instead of raising `DeviceError` (`InvalidInput` with `"hpc"`) |
+| `dtype` | str | `"float64"` | The series' storage precision: `"float64"` or `"float32"` |
+| `matrix_dtype` | str | `"float64"` | The distance matrix's storage precision: `"float64"` or `"float32"` |
+| `ram_limit` | int or str | `0` | Soft memory budget in bytes or a size such as `"8G"` (`0`: automatic) |
 
 The estimator validates the complete distance contract before computing.
 Euclidean and squared Euclidean costs are available for Standard DTW and DDTW, and the
@@ -159,11 +165,11 @@ Soft-DTW, MSM and TWE compute an L1 cost and refuse another metric. Non-error
 missing handling requires Standard DTW, and independent multivariate mode
 requires Standard DTW with `missing_strategy="error"`. Local CUDA and
 Metal execution support univariate Standard DTW with `missing_strategy="error"`
-and either metric. `fit()` and `predict()` use the same validated recurrence and parameters.
+and any of the three metrics. `fit()` and `predict()` use the same validated recurrence and parameters.
 
 ### Methods
 
-- **`fit(X)`** -- Fit clustering on `X`: a 2-D array, a list of 1-D arrays (any lengths), a pandas DataFrame or an Arrow array, one series per row. Returns `self`.
+- **`fit(X)`** -- Fit clustering on `X`: a 2-D array, a list of 1-D arrays (any lengths), a pandas DataFrame or an Arrow array, one series per row, or a `Dataset` or `Data` (the way to give `ndim` > 1). Returns `self`.
 - **`predict(X)`** -- Assign each series in `X` to the nearest medoid.
 - **`transform(X)`** -- Distances from each series in `X` to each medoid.
 - **`fit_predict(X)`** -- Fit and return cluster labels.
@@ -229,7 +235,7 @@ d = dtwcpp.distance.dtw(x_missing, y, missing_strategy="interpolate")  # gaps fi
 import dtwcpp
 
 prob = dtwcpp.Problem("my_clustering")
-prob.set_data(series, names)
+prob.set_data(series)
 prob.band = 10
 prob.set_n_clusters(3)
 
@@ -267,6 +273,7 @@ res_tad = dtwcpp.cluster(series, 3, method="tadpole", dc=1.5)
 Compute sequence-valued average shapes (Standard, unbanded squared-L2 DTW) or cluster using barycentric centroids (`BarycenterMethod.SSG`, `DBA`, or `SoftDTW`):
 
 ```python
+prob.band = -1  # barycentres are unbanded
 bopts = dtwcpp.BarycenterOptions()
 bopts.method = dtwcpp.BarycenterMethod.SSG
 bary = dtwcpp.dtw_barycenter(prob, [0, 1, 2], target_length=len(series[0]), options=bopts)
@@ -358,7 +365,7 @@ clf = dtwcpp.DTWClustering(n_clusters=3, band=10, device="cuda")
 labels = clf.fit_predict(X)
 ```
 
-`cuda` / `cuda:N` are aliases of `gpu` / `gpu:N` (selecting CUDA where built, else Metal on macOS); if no GPU is available, `dtwcpp.DeviceError` is raised, and the request is not run on the CPU unless the call says `fallback=True`. GPU execution supports univariate Standard DTW with `missing_strategy="error"` (L1 or squared Euclidean); other variants and missing-data recurrences require CPU computation.
+`cuda` / `cuda:N` are aliases of `gpu` / `gpu:N` (selecting CUDA where built, else Metal on macOS); if no GPU is available, `dtwcpp.DeviceError` is raised, and the request is not run on the CPU unless the call says `fallback=True`. GPU execution supports univariate Standard DTW with `missing_strategy="error"` (`l1`, `euclidean` or `squared_euclidean`); other variants and missing-data recurrences require CPU computation.
 
 `fallback=True` (in `cluster`, `cdist`, `DTWClustering` and `Problem`) makes the device a wish: a GPU request that cannot be honoured
 (no GPU backend or device, a variant, missing-data strategy, precision or number of features the kernels lack, a method with
@@ -396,7 +403,7 @@ option, not a `Problem` device (`DeviceError`):
 
 ```python
 prob = dtwcpp.Problem("my_clustering", device="gpu")   # CUDA, else Metal
-prob.set_data(series, names)
+prob.set_data(series)
 prob.fill_distance_matrix()        # on the GPU
 prob.set_device("cpu")             # back to the CPU
 ```
@@ -481,8 +488,6 @@ The package installs `dtwc-convert` to convert Parquet, CSV/TSV (including varia
 dtwc-convert input.csv -o output.arrow --skip-rows 1 --skip-cols 1 --delimiter ";"
 dtwc-convert input.parquet -o output.arrow --ndim 2 --name-column series_id
 ```
-
-`compute_distance_matrix(series, ...)` accepts a `Dataset`, 2-D/3-D array, or list of series alongside `ndim`, `dtype`, `matrix_dtype`, and `fallback`.
 
 ## Utility functions
 
