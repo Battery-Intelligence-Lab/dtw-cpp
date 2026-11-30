@@ -113,7 +113,7 @@ nb::object full_matrix(Filled &&filled)
 
 /// Problem.set_distance_matrix for an NxN array of T, float64 or float32: each value stored at the matrix's width.
 template <typename T>
-void set_distance_matrix(dtwc::Problem &p, nb::ndarray<const T, nb::ndim<2>, nb::c_contig> dm)
+void set_distance_matrix(dtwc::Problem &p, nb::ndarray<const T, nb::ndim<2>, nb::c_contig, nb::device::cpu> dm)
 {
   const size_t n = dm.shape(0);
   if (dm.shape(1) != n)
@@ -142,8 +142,8 @@ void set_distance_matrix(dtwc::Problem &p, nb::ndarray<const T, nb::ndim<2>, nb:
       }
     }
   }
-  auto &mat = p.writable_distance_matrix();
-  mat.resize(n);
+  // Built apart, so a matrix the scan refuses leaves the Problem's own as it was.
+  dtwc::core::DistanceMatrix mat(n, p.matrix_dtype());
   for (size_t i = 0; i < n; ++i) {
     for (size_t j = 0; j <= i; ++j) {
       const double a = static_cast<double>(data[i * n + j]);
@@ -154,7 +154,9 @@ void set_distance_matrix(dtwc::Problem &p, nb::ndarray<const T, nb::ndim<2>, nb:
     }
   }
   // A complete matrix is filled; NaN entries are computed on first use.
-  if (mat.all_computed("Problem.set_distance_matrix", "Mark a pair still to compute with NaN: D[D < 0] = np.nan."))
+  const bool complete = mat.all_computed("Problem.set_distance_matrix", "Mark a pair still to compute with NaN: D[D < 0] = np.nan.");
+  p.writable_distance_matrix() = std::move(mat);
+  if (complete)
     p.fill_distance_matrix();
 }
 
