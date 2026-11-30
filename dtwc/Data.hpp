@@ -31,9 +31,11 @@
 
 namespace dtwc {
 
-/// The name a series gets when its source gives none: `series_<i>`, `i` its position in the source (from 0, as the
-/// result files count). The C++ readers and the result writer spell it through this function, but for IpcFile's row
-/// view, which writes every made name of a batch into one buffer (arrow_ipc.cpp); the Python readers spell their own.
+/// The name a series read from a file or stream gets when its source gives none: `series_<i>`, `i` its position in
+/// the source (from 0, as the result files count). Series given in memory are named by position instead, `0`, `1`,
+/// ..., in every language. The C++ readers and the result writer spell it through this function, but for IpcFile's
+/// row view, which writes every made name of a batch into one buffer (arrow_ipc.cpp); the Python readers spell their
+/// own.
 template <typename I>
 std::string made_name(I i)
 {
