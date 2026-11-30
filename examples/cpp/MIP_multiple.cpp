@@ -33,14 +33,11 @@ int main(int argc, char **argv)
 
   std::cout << "Data loading finished at " << clk << "\n";
 
-  // prob.read_distance_matrix("../matlab/DTWdist_band_all.csv"); // Comment out if recalculating the matrix.
   prob.fill_distance_matrix();
   // prob.print_distance_matrix();
   std::cout << "Finished calculating distances " << clk << std::endl;
   std::cout << "Band used " << prob.distance().band << "\n\n\n";
 
-
-  std::string reportName = "DTW_MILP_results";
 
   // Calculate for number of clusters Nc = 3,4,5;
   for (dtwc::index_t nc = 3; nc <= 5; ++nc) {
