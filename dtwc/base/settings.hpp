@@ -52,9 +52,6 @@ constexpr int DEFAULT_BAND = -1;
 /// @brief Default mixed-integer programming solver.
 constexpr dtwc::Solver DEFAULT_MIP_SOLVER = dtwc::Solver::HiGHS;
 
-/// @brief Default method for clustering.
-constexpr dtwc::Method DEFAULT_CLUSTERING_METHOD = dtwc::Method::Kmedoids;
-
 /// @brief Default maximum number of iterations.
 constexpr int DEFAULT_MAX_ITER = 100;
 } // namespace dtwc::settings
