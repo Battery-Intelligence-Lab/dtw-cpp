@@ -73,6 +73,7 @@ def to_us(time_val, unit):
 def plot_dtw_scaling(results_list, labels):
     """Plot DTW computation time vs series length for all algorithms."""
     fig, axes = plt.subplots(1, 2, figsize=(14, 6))
+    banded = []  # (legend label, {series length: speedup over full DTW})
 
     for label, results in zip(labels, results_list):
         # Group by suite
@@ -102,25 +103,30 @@ def plot_dtw_scaling(results_list, labels):
         ax.legend(fontsize=9)
         ax.grid(True, alpha=0.3, which="both")
 
-        # Right plot: banded speedup over full
-        ax = axes[1]
+        # Right plot data: banded speedup over full
         full_times = dict(suites.get("BM_dtwFull_L", []))
         for suite_name, data_points in sorted(suites.items()):
             if "Banded" not in suite_name:
                 continue
-            data_points.sort()
-            lengths, times = zip(*data_points)
-            speedups = [full_times.get(l, t) / t if t > 0 else 0 for l, t in zip(lengths, times)]
             suffix = f" ({label})" if len(labels) > 1 else ""
-            ax.bar([f"n={l}" for l in lengths], speedups, alpha=0.7,
-                   label=suite_name.replace("BM_", "") + suffix)
+            banded.append((suite_name.replace("BM_", "") + suffix,
+                           {l: full_times.get(l, t) / t if t > 0 else 0 for l, t in data_points}))
 
-        ax.set_xlabel("Configuration", fontsize=12)
-        ax.set_ylabel("Speedup over Full DTW", fontsize=12)
-        ax.set_title("Banded DTW Speedup", fontsize=14)
-        ax.legend(fontsize=9)
-        ax.grid(True, alpha=0.3, axis="y")
-        ax.axhline(y=1, color="red", linestyle="--", alpha=0.5)
+    # Right plot: the bars of each band side by side at every length
+    ax = axes[1]
+    lengths = sorted({l for _, speedups in banded for l in speedups})
+    width = 0.8 / max(len(banded), 1)
+    for k, (name, speedups) in enumerate(banded):
+        xs = [lengths.index(l) + (k - (len(banded) - 1) / 2) * width for l in speedups]
+        ax.bar(xs, list(speedups.values()), width, alpha=0.7, label=name)
+    ax.set_xticks(range(len(lengths)))
+    ax.set_xticklabels([f"n={l}" for l in lengths])
+    ax.set_xlabel("Configuration", fontsize=12)
+    ax.set_ylabel("Speedup over Full DTW", fontsize=12)
+    ax.set_title("Banded DTW Speedup", fontsize=14)
+    ax.legend(fontsize=9)
+    ax.grid(True, alpha=0.3, axis="y")
+    ax.axhline(y=1, color="red", linestyle="--", alpha=0.5)
 
     plt.tight_layout()
     out = PLOT_DIR / "dtw_scaling.png"
