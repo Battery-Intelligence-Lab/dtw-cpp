@@ -88,8 +88,8 @@ LagrangianResult lagrangian_root(const double *D, index_t N, index_t k,
  * to open-medoid distances `d_{F1}(j)` and applying Erlenkotter's client-floor
  * lifts `max(0, m_j(A) - mu_j)`, yielding a strictly stronger valid lower bound
  * at every node so a branch is pruned as soon as its bound meets the incumbent
- * within `rel_gap_tol` (1e-6). Because reduced-cost fixing never removes an
- * optimal medoid, the tree is exact.
+ * within a relative 1e-9 (and a rounding allowance). Because reduced-cost fixing never removes an optimal
+ * medoid, the tree is exact.
  *
  * On well-separated data the root certifies immediately and the tree is a single
  * node. When a large integrality gap makes the tree grow, @p max_nodes caps it

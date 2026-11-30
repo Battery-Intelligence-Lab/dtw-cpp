@@ -49,7 +49,7 @@
 #include <utility>
 #include <vector>
 
-// evaluate_dual's first loop is `#pragma omp` behind `#ifdef _OPENMP`. This file compiled without the flag in a build that has OpenMP would
+// The loops of compute_initial_mu and compute_rho are `#pragma omp` behind `#ifdef _OPENMP`. This file compiled without the flag in a build that has OpenMP would
 // run the Lagrangian phase serial with no sign of it; dtwc/CMakeLists.txt gives dtwc_mip_solvers the flag together with this definition.
 // (cppcheck, a maintainer option, takes the target's -D but none of its compiler flags and so never sees _OPENMP: it stands aside.)
 #if defined(DTWC_HAS_OPENMP) && !defined(_OPENMP) && !defined(__CPPCHECK__)
@@ -97,28 +97,13 @@ namespace {
     const double *D;
     index_t N;
     std::size_t Nz;
-    bool nonneg = false;
 
     DenseMatrixView(const double *d, index_t n) noexcept
-      : D(d), N(n), Nz(static_cast<std::size_t>(n))
-    {
-      nonneg = (min_distance() >= 0.0);
-    }
+      : D(d), N(n), Nz(static_cast<std::size_t>(n)) {}
 
     double operator()(index_t i, index_t j) const noexcept
     {
       return D[static_cast<std::size_t>(i) * Nz + static_cast<std::size_t>(j)];
-    }
-
-    double min_distance() const noexcept
-    {
-      double mn = std::numeric_limits<double>::infinity();
-      const std::size_t total = Nz * Nz;
-      for (std::size_t t = 0; t < total; ++t) {
-        const double v = D[t];
-        if (v < mn) mn = v;
-      }
-      return mn;
     }
 
     void compute_initial_mu(index_t k, std::vector<double> &mu) const
@@ -172,7 +157,6 @@ namespace {
     const T *packed;
     index_t N;
     std::size_t Nz;
-    static constexpr bool nonneg = true;
 
     PackedMatrixView(const T *p, index_t n) noexcept
       : packed(p), N(n), Nz(static_cast<std::size_t>(n)) {}
@@ -551,21 +535,13 @@ namespace {
                   best_primal, best_medoids, best_labels);
   }
 
-  /// Resolve public `initial_ub` (default -1.0 means "unset" on non-negative matrices) into a SeedIncumbent.
-  SeedIncumbent resolve_public_seed(double initial_ub, double minD) noexcept
+  /// Resolve public `initial_ub` (default -1.0 means "unset"; D >= 0, so a bound must be positive) into a SeedIncumbent.
+  SeedIncumbent resolve_public_seed(double initial_ub) noexcept
   {
     SeedIncumbent s;
-    if (!std::isfinite(initial_ub)) return s;
-    if (minD >= 0.0) {
-      if (initial_ub > 0.0) {
-        s.has_ub = true;
-        s.ub = initial_ub;
-      }
-    } else {
-      if (initial_ub != -1.0) {
-        s.has_ub = true;
-        s.ub = initial_ub;
-      }
+    if (std::isfinite(initial_ub) && initial_ub > 0.0) {
+      s.has_ub = true;
+      s.ub = initial_ub;
     }
     return s;
   }
@@ -610,7 +586,7 @@ namespace {
     }
 
     double lower = (best_lb == -inf) ? 0.0 : best_lb;
-    if (mat.nonneg) lower = std::max(lower, 0.0);
+    lower = std::max(lower, 0.0);
 
     const double fix_ub = std::min(best_primal, seed_ub);
     FixingResult fix = reduced_cost_fixing(rho_at_best, k, lower, fix_ub);
@@ -618,7 +594,7 @@ namespace {
     LagrangianResult r;
     r.lower_bound = lower;
     r.upper_bound = best_primal;
-    if ((mat.nonneg && best_primal == 0.0) || best_primal == r.lower_bound) {
+    if (best_primal == 0.0 || best_primal == r.lower_bound) {
       r.gap = 0.0;
       r.certified_optimal = true;
     } else {
@@ -682,7 +658,7 @@ namespace {
       const double L = evaluate_dual_and_primal(mat, N, k, mu, rho, g, idx, cheap_lab, cheap_cost);
 
       if (L > best_lb) {
-        best_lb = mat.nonneg ? std::max(L, 0.0) : L;
+        best_lb = std::max(L, 0.0);
         mu_at_best = mu;
         rho_at_best = rho;
         stall = 0;
@@ -710,7 +686,7 @@ namespace {
         try_primal(mat, N, k, vol_idx.data(), vol_polish, best_primal, best_medoids, best_labels, cheap_lab);
       }
 
-      if ((mat.nonneg && best_primal == 0.0)
+      if (best_primal == 0.0
           || best_primal - best_lb <= params.rel_gap_tol * std::abs(best_primal)) {
         ++iter;
         break;
@@ -771,13 +747,6 @@ namespace {
     return finalize(mat, N, k, best_lb, best_primal, seed_ub, sorted_seed_medoids,
                     std::move(best_medoids), std::move(best_labels),
                     std::move(mu_at_best), std::move(rho_at_best), iter, params.rel_gap_tol);
-  }
-
-  template <typename Mat>
-  LagrangianResult lagrangian_root_subgrad_impl(const Mat &mat, index_t N, index_t k,
-                                                const SeedIncumbent &seed)
-  {
-    return lagrangian_root_subgrad_internal(mat, N, k, seed).result;
   }
 
   template <typename Mat>
@@ -1002,14 +971,9 @@ namespace {
     r.nodes = nodes;
     if (capped) {
       r.lower_bound = root.lower_bound;
-      if ((mat.nonneg && best_cost == 0.0) || best_cost == r.lower_bound) {
-        r.gap = 0.0;
-        r.certified_optimal = (mat.nonneg && best_cost == 0.0);
-      } else {
-        const double denom = (best_cost == 0.0) ? 1e-12 : std::abs(best_cost);
-        r.gap = (best_cost - r.lower_bound) / denom;
-        r.certified_optimal = false;
-      }
+      // The same rule as finalize(): an incumbent that meets the (valid) root bound is proven optimal.
+      r.certified_optimal = (best_cost == 0.0 || best_cost == r.lower_bound);
+      r.gap = r.certified_optimal ? 0.0 : (best_cost - r.lower_bound) / std::abs(best_cost);
     } else {
       r.lower_bound = best_cost;
       r.gap = 0.0;
@@ -1027,7 +991,7 @@ LagrangianResult lagrangian_root(const double *D, index_t N, index_t k, double i
     throw InvalidInput("lagrangian_root: require 1 <= k <= N (k=" + std::to_string(k)
                        + ", N=" + std::to_string(N) + ")");
   const DenseMatrixView mat(D, N);
-  return lagrangian_root_subgrad_impl(mat, N, k, resolve_public_seed(initial_ub, mat.min_distance()));
+  return lagrangian_root_subgrad_internal(mat, N, k, resolve_public_seed(initial_ub)).result;
 }
 
 LagrangianResult lagrangian_root_exact(const double *D, index_t N, index_t k,
@@ -1038,7 +1002,7 @@ LagrangianResult lagrangian_root_exact(const double *D, index_t N, index_t k,
     throw InvalidInput("lagrangian_root_exact: require 1 <= k <= N (k=" + std::to_string(k)
                        + ", N=" + std::to_string(N) + ")");
   const DenseMatrixView mat(D, N);
-  return lagrangian_root_exact_impl(mat, N, k, resolve_public_seed(initial_ub, mat.min_distance()), max_nodes);
+  return lagrangian_root_exact_impl(mat, N, k, resolve_public_seed(initial_ub), max_nodes);
 }
 
 } // namespace dtwc::mip
@@ -1074,6 +1038,9 @@ void LR_core_clustering(Problem &prob)
                       + "), use method 'mip' for an exact MIP solver, or 'pam'/'kmedoids' for a "
                         "fast heuristic.");
 
+  // Every point goes to its nearest medoid, ties to the lowest sorted medoid and a medoid's own self-tie to itself:
+  // the rule of decode_assignment_nearest, so tied points get the same label on every route (r.labels would carry
+  // the order in which the certifying path happened to meet them).
   const auto n_medoids = static_cast<index_t>(r.medoids.size());
   std::vector<index_t> slot_of(static_cast<std::size_t>(N), -1);
   for (index_t c = 0; c < n_medoids; ++c)
@@ -1085,14 +1052,12 @@ void LR_core_clustering(Problem &prob)
   prob.distance_matrix().visit([&](const auto *packed) {
     for (index_t j = 0; j < N; ++j) {
       const auto jz = static_cast<std::size_t>(j);
-      const index_t med_idx = r.labels[jz];
-      index_t lab = slot_of[static_cast<std::size_t>(med_idx)];
-      if (slot_of[jz] >= 0 && med_idx != j) {
-        const auto d_self = static_cast<double>(packed[core::tri_index(jz, jz)]);
-        const auto d_served = static_cast<double>(packed[core::tri_index(static_cast<std::size_t>(med_idx), jz)]);
-        if (d_self <= d_served) lab = slot_of[jz];
-      }
-      result.labels[jz] = lab;
+      const auto best = mip::nearest_medoid(n_medoids, [&](index_t t) {
+        return static_cast<double>(packed[core::tri_index(static_cast<std::size_t>(r.medoids[static_cast<std::size_t>(t)]), jz)]);
+      });
+      index_t slot = best.position;
+      if (slot_of[jz] >= 0 && static_cast<double>(packed[core::tri_index(jz, jz)]) <= best.distance) slot = slot_of[jz];
+      result.labels[jz] = slot;
     }
   });
   result.total_cost = r.upper_bound;
