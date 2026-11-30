@@ -278,12 +278,6 @@ inline Envelope compute_envelope(std::span<const double> series, int band)
   return env;
 }
 
-/// Compute envelope from a time series vector (convenience overload).
-inline Envelope compute_envelope(const std::vector<double> &series, int band)
-{
-  return compute_envelope(std::span<const double>(series), band);
-}
-
 /// LB_Keogh from span + precomputed Envelope.
 ///
 /// Includes the first min(query.size(), env.upper.size()) rows: by the
@@ -296,12 +290,6 @@ inline double lb_keogh(std::span<const double> query, const Envelope &env)
   const auto n = std::min(query.size(), env.upper.size());
   if (n == 0 || !envelope_covers(env, n)) return 0.0;
   return lb_keogh(query.data(), n, env.upper.data(), env.lower.data());
-}
-
-/// Convenience overload with the same prefix and coverage contract.
-inline double lb_keogh(const std::vector<double> &query, const Envelope &env)
-{
-  return lb_keogh(std::span<const double>(query), env);
 }
 
 /// Symmetric LB_Keogh: max of both directions (after Rakthanmanon et al. 2012).
@@ -330,16 +318,6 @@ inline bool lb_keogh_greater(
   double threshold)
 {
   return lb_keogh(x, env_y) > threshold || lb_keogh(y, env_x) > threshold;
-}
-
-/// Convenience overload for vectors.
-inline double lb_keogh_symmetric(
-  const std::vector<double> &x, const Envelope &env_x,
-  const std::vector<double> &y, const Envelope &env_y)
-{
-  return lb_keogh_symmetric(
-    std::span<const double>(x), env_x,
-    std::span<const double>(y), env_y);
 }
 
 } // namespace dtwc::core
