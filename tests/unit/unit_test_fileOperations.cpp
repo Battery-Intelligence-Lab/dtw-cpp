@@ -575,6 +575,15 @@ TEST_CASE("FX-6 the legacy ,0 header is skipped only when no row is skipped",
   // A present first value is read as before.
   TemporaryBatchFile pandas(".csv", ",0\n0,0.25\n1,0.5\n");
   CHECK(readFile<double>(pandas.path, 1, 1, ',') == std::vector<double>{ 0.25, 0.5 });
+
+  // Only the literal ",0" row is the header: it is dropped from a one-value-per-line file ...
+  TemporaryBatchFile literal(".csv", ",0\n1.5\n2.5\n");
+  CHECK(readFile<double>(literal.path) == std::vector<double>{ 1.5, 2.5 });
+  // ... and any other first row with an empty value field is an error, like the same row later in the file.
+  TemporaryBatchFile named(".csv", "t0,\nt1,1.5\nt2,2.5\n");
+  CHECK_THROWS_WITH(readFile<double>(named.path, 0, 1, ','), ContainsSubstring("row 1, column 2: empty numeric field"));
+  TemporaryBatchFile wide(".csv", ",garbage,extra\n1.5\n2.5\n");
+  CHECK_THROWS_WITH(readFile<double>(wide.path), ContainsSubstring("row 1 has 3 fields"));
 }
 
 TEST_CASE("FX-6 dot-files in a series folder are not series",

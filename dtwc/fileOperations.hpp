@@ -313,7 +313,7 @@ namespace text_io_detail {
                                           const fs::path &path,
                                           std::size_t row, index_t start_column,
                                           char delimiter,
-                                          bool allow_legacy_empty_header)
+                                          bool allow_legacy_header)
   {
     if (start_column < 0)
       throw InvalidInput("Error in delimited text file: start_col must be non-negative.");
@@ -326,11 +326,13 @@ namespace text_io_detail {
         + " fields, fewer than required column " + std::to_string(column + 1)
         + ".");
     }
-    // Preserve the repository's historical `,0` directory-file header only.
-    // Textual first-row values are not guessed to be headers: callers with a
+    // Preserve the repository's historical directory-file header, the literal
+    // row `,0`, only. Any other first row with an empty value field, and any
+    // textual first-row value, is not guessed to be a header: callers with a
     // named header must opt in explicitly via start_row=1, so malformed data
     // cannot disappear merely because it occurs on the first row.
-    if (allow_legacy_empty_header && trim_ascii(fields[column]).empty())
+    if (allow_legacy_header && column == 0 && fields.size() == 2 && trim_ascii(fields[0]).empty()
+        && trim_ascii(fields[1]) == "0")
       return std::nullopt;
     // One value per line: dropping the fields after it silently would cluster the
     // index of a two-column `index,value` file read without start_col=1.
