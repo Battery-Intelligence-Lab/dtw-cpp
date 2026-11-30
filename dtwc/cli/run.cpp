@@ -733,7 +733,7 @@ void plan_parquet_input(RunContext &ctx)
     plan_of(ctx, resolved, sample, resident_bytes, values, length, 1, config.dtype, can_stream,
             layout == detail::ParquetLayout::ListColumn, names_bytes + 2 * ctx.n_series * sizeof(index_t));
   const bool over = planned.route == Route::Refused && !can_stream && resident > ctx.budget;
-  (void)detail::plan_parquet_load(resolved, config.device, ctx.n_series, resident, over ? ctx.budget : 0, layout);
+  detail::check_parquet_stream(resolved, config.device, ctx.n_series, resident, over ? ctx.budget : 0, layout);
   if (over && sample) algorithms::detail::validate_streaming_clara_plan(*sample, "run");
   if (planned.route == Route::Refused) throw InvalidInput(planned.refusal);
   ctx.method = resolved;
@@ -1246,17 +1246,16 @@ Outcome run_with(const Config &asked, std::optional<Data> data, const ExternalSo
 
 } // namespace
 
-detail::ParquetPlan detail::plan_parquet_load(Method method, Device device, std::size_t series_count,
-                                              std::size_t estimated_resident_bytes, std::size_t ram_limit,
-                                              ParquetLayout layout)
+void detail::check_parquet_stream(Method method, Device device, std::size_t series_count,
+                                  std::size_t estimated_resident_bytes, std::size_t ram_limit, ParquetLayout layout)
 {
   if (series_count == 0) throw InvalidInput("Parquet input contains no time series.");
-  const ParquetPlan plan{ resolve_method(method, device, series_count), false };
-  if (ram_limit == 0 || estimated_resident_bytes <= ram_limit) return plan;
-  if (plan.method != Method::CLARA)
+  const Method resolved = resolve_method(method, device, series_count);
+  if (ram_limit == 0 || estimated_resident_bytes <= ram_limit) return;
+  if (resolved != Method::CLARA)
     throw InvalidInput("Parquet input needs approximately " + std::to_string(estimated_resident_bytes)
                        + " bytes of resident series storage, exceeding --ram-limit=" + std::to_string(ram_limit)
-                       + "; method '" + method_name(plan.method)
+                       + "; method '" + method_name(resolved)
                        + "' cannot stream it. Use --method clara with a single list-per-row Parquet file, or "
                          "raise --ram-limit.");
   if (layout == ParquetLayout::ScalarColumn)
@@ -1270,7 +1269,6 @@ detail::ParquetPlan detail::plan_parquet_load(Method method, Device device, std:
       "RAM-limited FastCLARA streaming currently requires a single Parquet file; "
       "a Parquet directory exceeds --ram-limit. Convert it to one list-per-row "
       "Parquet file or raise --ram-limit.");
-  return { plan.method, true };
 }
 
 Method resolve_method(Method method, Device device, std::size_t n_series, bool pam_matrix_holds)

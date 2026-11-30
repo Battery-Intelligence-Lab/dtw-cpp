@@ -37,7 +37,7 @@ using Catch::Matchers::ContainsSubstring;
 using dtwc::Method;
 using dtwc::Device;
 using dtwc::detail::ParquetLayout;
-using dtwc::detail::plan_parquet_load;
+using dtwc::detail::check_parquet_stream;
 using dtwc::test_support::ScratchDirectory;
 
 namespace {
@@ -108,45 +108,28 @@ TEST_CASE("--ram-limit reads a size and rejects anything else", "[cli][parquet][
 // Parquet metadata planning: decided before any payload is read
 // ---------------------------------------------------------------------------
 
-TEST_CASE("Parquet plan selects streaming before payload materialization", "[cli][parquet][ram][streaming]")
+TEST_CASE("Parquet RAM limit lets only FastCLARA stream, and auto resolves for the device",
+          "[cli][parquet][ram][auto]")
 {
-  const auto plan = plan_parquet_load(Method::CLARA, Device::CPU, 6001, /*estimated_resident_bytes=*/4097,
-                                      /*ram_limit=*/4096, ParquetLayout::ListColumn);
-  CHECK(plan.method == Method::CLARA);
-  CHECK(plan.stream_payload);
-
-  const auto boundary =
-    plan_parquet_load(Method::CLARA, Device::CPU, 6001, 4096, 4096, ParquetLayout::ListColumn);
-  CHECK_FALSE(boundary.stream_payload);
-}
-
-TEST_CASE("Parquet plan resolves auto from metadata, for the device", "[cli][parquet][ram][auto]")
-{
-  const auto pam = plan_parquet_load(Method::Auto, Device::CPU, 5000, 100, 1000, ParquetLayout::ListColumn);
-  CHECK(pam.method == Method::PAM);
-  CHECK_FALSE(pam.stream_payload);
-
-  const auto clara = plan_parquet_load(Method::Auto, Device::CPU, 5001, 1001, 1000, ParquetLayout::ListColumn);
-  CHECK(clara.method == Method::CLARA);
-  CHECK(clara.stream_payload);
+  // Over the cap, CLARA on a list-per-row file streams, and `auto` on 5001 CPU series resolves to it.
+  CHECK_NOTHROW(check_parquet_stream(Method::CLARA, Device::CPU, 6001, 4097, 4096, ParquetLayout::ListColumn));
+  CHECK_NOTHROW(check_parquet_stream(Method::Auto, Device::CPU, 5001, 1001, 1000, ParquetLayout::ListColumn));
 
   // On a GPU `auto` is pam, whose matrix the GPU fills, at any N: over the cap
   // that is the loud "cannot stream", never a CPU-only CLARA.
-  CHECK(plan_parquet_load(Method::Auto, Device::GPU, 5001, 100, 1000, ParquetLayout::ListColumn).method
-        == Method::PAM);
-  CHECK_THROWS_WITH(plan_parquet_load(Method::Auto, Device::GPU, 5001, 1001, 1000, ParquetLayout::ListColumn),
+  CHECK_THROWS_WITH(check_parquet_stream(Method::Auto, Device::GPU, 5001, 1001, 1000, ParquetLayout::ListColumn),
                     ContainsSubstring("method 'pam' cannot stream"));
 }
 
 TEST_CASE("Parquet RAM limit rejects every route that cannot honor it", "[cli][parquet][ram][loudness]")
 {
-  CHECK_THROWS_WITH(plan_parquet_load(Method::PAM, Device::CPU, 20, 1001, 1000, ParquetLayout::ListColumn),
+  CHECK_THROWS_WITH(check_parquet_stream(Method::PAM, Device::CPU, 20, 1001, 1000, ParquetLayout::ListColumn),
                     ContainsSubstring("method 'pam' cannot stream"));
-  CHECK_THROWS_WITH(plan_parquet_load(Method::CLARA, Device::CPU, 1, 1001, 1000, ParquetLayout::ScalarColumn),
+  CHECK_THROWS_WITH(check_parquet_stream(Method::CLARA, Device::CPU, 1, 1001, 1000, ParquetLayout::ScalarColumn),
                     ContainsSubstring("list-per-row"));
-  CHECK_THROWS_WITH(plan_parquet_load(Method::CLARA, Device::CPU, 100, 1001, 1000, ParquetLayout::Directory),
+  CHECK_THROWS_WITH(check_parquet_stream(Method::CLARA, Device::CPU, 100, 1001, 1000, ParquetLayout::Directory),
                     ContainsSubstring("single Parquet file"));
-  CHECK_THROWS_AS(plan_parquet_load(Method::CLARA, Device::CPU, 0, 1001, 1000, ParquetLayout::ListColumn),
+  CHECK_THROWS_AS(check_parquet_stream(Method::CLARA, Device::CPU, 0, 1001, 1000, ParquetLayout::ListColumn),
                   dtwc::InvalidInput);
 }
 
@@ -155,10 +138,9 @@ TEST_CASE("Parquet plan treats a zero RAM limit as uncapped", "[cli][parquet][ra
   // `ram_limit == 0` means "no cap", never "a cap of zero bytes"; it returns
   // before the method and layout rejections.
   constexpr auto huge = std::numeric_limits<std::size_t>::max();
-  CHECK_FALSE(plan_parquet_load(Method::CLARA, Device::CPU, 6001, huge, 0, ParquetLayout::ListColumn)
-                .stream_payload);
-  CHECK_NOTHROW(plan_parquet_load(Method::PAM, Device::CPU, 20, huge, 0, ParquetLayout::ScalarColumn));
-  CHECK_NOTHROW(plan_parquet_load(Method::CLARA, Device::CPU, 20, huge, 0, ParquetLayout::Directory));
+  CHECK_NOTHROW(check_parquet_stream(Method::CLARA, Device::CPU, 6001, huge, 0, ParquetLayout::ListColumn));
+  CHECK_NOTHROW(check_parquet_stream(Method::PAM, Device::CPU, 20, huge, 0, ParquetLayout::ScalarColumn));
+  CHECK_NOTHROW(check_parquet_stream(Method::CLARA, Device::CPU, 20, huge, 0, ParquetLayout::Directory));
 }
 
 // ---------------------------------------------------------------------------

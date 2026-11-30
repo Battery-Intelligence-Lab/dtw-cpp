@@ -132,7 +132,7 @@ TEST_CASE("run on cpu: every method runs; auto is pam up to 5000 series, clara a
     CHECK(two_groups(result));
     CHECK_FALSE(float_exact(result.distance_matrix())); // FP64 distances
   }
-  // The boundary itself is plan_parquet_load's (unit_test_cli_args), the same
+  // The boundary itself is check_parquet_stream's (unit_test_cli_args), the same
   // resolution; here run() applies it to the series it loaded.
   std::vector<std::vector<double>> many;
   many.reserve(5001);
