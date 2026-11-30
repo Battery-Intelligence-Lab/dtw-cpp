@@ -162,24 +162,6 @@ struct WDTWCell
   {
     return prev + w * cost;
   }
-  T combine(T diag, T up, T left, T cost,
-            std::size_t short_idx, std::size_t long_idx) const noexcept
-  {
-    return combine_w(diag, up, left, cost, row_weight(short_idx, long_idx));
-  }
-  T combine_interior(T diag, T up, T left, T cost,
-                     std::size_t short_idx, std::size_t long_idx) const noexcept
-  {
-    return combine_w(diag, up, left, cost, row_weight(short_idx, long_idx));
-  }
-  T boundary(T prev, T cost, std::size_t short_idx, std::size_t long_idx) const noexcept
-  {
-    return boundary_w(prev, cost, row_weight(short_idx, long_idx));
-  }
-  T seed(T cost, std::size_t /*short_idx*/, std::size_t /*long_idx*/) const noexcept
-  {
-    return weights[0] * cost;
-  }
 };
 
 namespace detail {
