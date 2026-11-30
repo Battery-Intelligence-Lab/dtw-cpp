@@ -196,7 +196,6 @@ struct DeviceLimits {
   int sm_count = 0;
   size_t max_shared_per_block = 0;
   size_t l2_bytes = 0;
-  size_t shared_per_sm = 0;
   size_t reserved_shared_per_block = 0;
   size_t total_global_mem = 0;
   size_t wavefront_static_bytes[2][2] = {};
@@ -259,8 +258,6 @@ const DeviceLimits &device_limits(int device_id)
       device.max_shared_per_block =
           static_cast<size_t>(read(cudaDevAttrMaxSharedMemoryPerBlockOptin, d));
       device.l2_bytes = static_cast<size_t>(read(cudaDevAttrL2CacheSize, d));
-      device.shared_per_sm =
-          static_cast<size_t>(read(cudaDevAttrMaxSharedMemoryPerMultiprocessor, d));
       device.reserved_shared_per_block =
           static_cast<size_t>(read(cudaDevAttrReservedSharedMemoryPerBlock, d));
       cudaDeviceProp prop{};
@@ -1163,10 +1160,7 @@ int warptile_blocks_per_sm(int tile_w, Pairs pairs, bool out_f32, bool squared_l
     constexpr bool sq = decltype(sq_tag)::value;
     constexpr bool bd = decltype(band_tag)::value;
     if (pairs == Pairs::Triangle) {
-      if (tile_w == 1)
-        CUDA_CHECK(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
-            &blocks_per_sm, dtw_warptile_kernel<T, 1, Pairs::Triangle, OutT, sq, bd>, 256, 0));
-      else if (tile_w == 4 || !std::is_same_v<T, float>)
+      if (tile_w == 4 || !std::is_same_v<T, float>)
         CUDA_CHECK(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
             &blocks_per_sm, dtw_warptile_kernel<T, 4, Pairs::Triangle, OutT, sq, bd>, 256, 0));
       else if constexpr (std::is_same_v<T, float>)
@@ -1174,10 +1168,7 @@ int warptile_blocks_per_sm(int tile_w, Pairs pairs, bool out_f32, bool squared_l
             &blocks_per_sm, dtw_warptile_kernel<T, 8, Pairs::Triangle, OutT, sq, bd>, 256, 0));
     } else {
       if constexpr (std::is_same_v<OutT, double>) {
-        if (tile_w == 1)
-          CUDA_CHECK(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
-              &blocks_per_sm, dtw_warptile_kernel<T, 1, Pairs::Rectangle, double, sq, bd>, 256, 0));
-        else if (tile_w == 4 || !std::is_same_v<T, float>)
+        if (tile_w == 4 || !std::is_same_v<T, float>)
           CUDA_CHECK(cudaOccupancyMaxActiveBlocksPerMultiprocessor(
               &blocks_per_sm, dtw_warptile_kernel<T, 4, Pairs::Rectangle, double, sq, bd>, 256, 0));
         else if constexpr (std::is_same_v<T, float>)
@@ -1367,14 +1358,14 @@ struct Launches {
 /// Select precision and kernel path, checking border-buffer VRAM budget for multi-pass warptile.
 std::pair<bool, detail::KernelPath> select_route(size_t max_L, size_t num_pairs,
                                                  const CUDADistMatOptions &opts, Pairs pairs,
-                                                 bool out_f32, bool &warptile_border_fits)
+                                                 bool out_f32)
 {
   const bool use_fp32 = resolve_fp32(opts.precision, opts.device_id);
   const auto &device = device_limits(opts.device_id);
   const size_t sample_bytes = use_fp32 ? sizeof(float) : sizeof(double);
   const int tile_w = (max_L <= 32) ? 1 : ((use_fp32 && max_L > 128) ? 8 : 4);
 
-  warptile_border_fits = true;
+  bool warptile_border_fits = true;
   if (max_L > static_cast<size_t>(32 * tile_w)) {
     const bool banded = (opts.band >= 0 && static_cast<size_t>(opts.band) < max_L - 1);
     const int bpsm = use_fp32
@@ -1496,12 +1487,6 @@ struct TriangleFill {
           first_slot = packed_slot(si, sj, n);
         }
         const size_t span = static_cast<size_t>(end - first_slot);
-
-        // Ensure previous launch's D2H from d_out has completed before this launch overwrites d_out.
-        if (first > begin) {
-          CUDA_CHECK(cudaStreamWaitEvent(stream, workspace.d2h_done[0].get(), 0));
-          CUDA_CHECK(cudaStreamWaitEvent(stream, workspace.d2h_done[1].get(), 0));
-        }
 
         launches(workspace, workspace.d_series.get(), workspace.d_lengths.get(), static_cast<int>(n),
                  first, count, first_slot, stream, nullptr,
@@ -1968,9 +1953,7 @@ DistanceFill::DistanceFill(std::size_t N, const SeriesAt &series, const CUDADist
 
   const size_t total_pairs = detail::upper_triangle_pairs(N);
   const bool out_f32 = (out.width() == core::Precision::Float32);
-  bool warptile_border_fits = true;
-  const auto [use_fp32, kernel_path] =
-      select_route(max_L, total_pairs, opts, Pairs::Triangle, out_f32, warptile_border_fits);
+  const auto [use_fp32, kernel_path] = select_route(max_L, total_pairs, opts, Pairs::Triangle, out_f32);
   impl_->fp32 = use_fp32;
   if (use_fp32)
     impl_->f32.emplace(N, series, parallel, max_L, opts.use_squared_l2, opts.band, opts.device_id, kernel_path, out);
@@ -2038,9 +2021,8 @@ CUDADistMatResult compute_medoid_distances_cuda(
                              "empty, so there is no distance to compute.");
   (void)checked_int(max_L, "compute_medoid_distances_cuda max_length");
 
-  bool warptile_border_fits = true;
   const auto [use_fp32, kernel_path] =
-      select_route(max_L, n_series * medoids.size(), opts, Pairs::Rectangle, false, warptile_border_fits);
+      select_route(max_L, n_series * medoids.size(), opts, Pairs::Rectangle, false);
   result.kernel_used = std::string(detail::kernel_path_name(kernel_path));
   result.pairs_computed = n_series * medoids.size();
 
@@ -2139,9 +2121,8 @@ CUDADistMatResult compute_medoid_argmin_cuda(
     }
   }
 
-  bool warptile_border_fits = true;
-  const auto [use_fp32, kernel_path] = select_route(
-      max_L, n_series * unique_medoids.size(), opts, Pairs::Rectangle, false, warptile_border_fits);
+  const auto [use_fp32, kernel_path] =
+      select_route(max_L, n_series * unique_medoids.size(), opts, Pairs::Rectangle, false);
   result.kernel_used = std::string(detail::kernel_path_name(kernel_path));
   result.pairs_computed = n_series * unique_medoids.size();
 
