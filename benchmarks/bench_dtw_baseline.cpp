@@ -436,7 +436,7 @@ BENCHMARK(BM_dtwFull_L_SquaredL2)
   ->Complexity();
 
 // ---------------------------------------------------------------------------
-// BM_dtwBanded_earlyAbandon — banded DTW with and without early abandon
+// BM_dtwBanded_earlyAbandon — banded DTW that abandons early (compare with BM_dtwBanded)
 // ---------------------------------------------------------------------------
 static void BM_dtwBanded_earlyAbandon(benchmark::State &state)
 {
@@ -444,10 +444,11 @@ static void BM_dtwBanded_earlyAbandon(benchmark::State &state)
   const int band = static_cast<int>(state.range(1));
   auto x = random_series(len, 42);
   auto y = random_series(len, 43);
-  // Compute a tight upper bound to make early abandon effective
-  double ub = dtwc::dtwBanded(x, y, band);
+  // The kernel abandons once a column minimum exceeds the cutoff, and no column
+  // minimum exceeds the final distance, so the cutoff must lie below it.
+  const double cutoff = 0.5 * dtwc::dtwBanded(x, y, band);
   for (auto _ : state) {
-    benchmark::DoNotOptimize(dtwc::dtwBanded(x, y, band, ub * 1.01));
+    benchmark::DoNotOptimize(dtwc::dtwBanded(x, y, band, cutoff));
   }
   state.SetItemsProcessed(static_cast<int64_t>(state.iterations()));
 }
