@@ -67,6 +67,8 @@ def main() -> int:
             if parsed.scheme or parsed.netloc or raw.startswith(("#", "mailto:", "tel:", "data:")):
                 continue
             resolved = urlsplit(urljoin(page_url, raw)).path
+            if resolved == args.base_path.rstrip("/"):  # the site root without its slash: Pages redirects it
+                resolved = args.base_path
             if not resolved.startswith(args.base_path):
                 failures.append(f"{relative}: {attr}={raw!r} leaves the site root {args.base_path}")
                 continue
