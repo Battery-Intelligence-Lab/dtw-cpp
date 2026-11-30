@@ -112,6 +112,8 @@ struct Data
     if (ndim == 0)
       throw InvalidInput("Data: ndim must be at least 1");
     const auto n = static_cast<size_t>(size());
+    if (!is_view_ && p_names.size() != n)
+      throw InvalidInput("Data: " + std::to_string(n) + " series but " + std::to_string(p_names.size()) + " names.");
     for (size_t i = 0; i < n; ++i) {
       if (series_flat_size(i) % ndim != 0) {
         throw InvalidInput(

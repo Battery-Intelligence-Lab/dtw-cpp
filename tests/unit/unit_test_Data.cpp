@@ -320,4 +320,11 @@ TEST_CASE("Data rejects a flat size that ndim does not divide", "[Data][validati
     data.ndim = 3;
     REQUIRE_THROWS_AS(data.validate_ndim(), std::runtime_error);
   }
+
+  SECTION("validate_ndim catches fewer names than series")
+  {
+    Data data(bad(), names());
+    data.p_names.clear();
+    REQUIRE_THROWS_AS(data.validate_ndim(), std::runtime_error);
+  }
 }
