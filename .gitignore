@@ -99,7 +99,6 @@ fast_pam_test*.csv
 /Testing/
 
 # CPM cache & local scratch/private directories
-cmake-build-*/_deps/
 /graphify-out/
 /results/
 /data/test_*

@@ -4,8 +4,8 @@
 # anti-patterns, and cheap modernization. Tighten iteratively rather than
 # enabling everything at once (large codebases turn that into a flood).
 #
-# To run (from build/):
-#   run-clang-tidy -p . -header-filter='dtwc/.*' -quiet $(git ls-files 'dtwc/*.cpp' 'dtwc/**/*.cpp')
+# To run (from the repository root, after configuring build/):
+#   run-clang-tidy -p build -header-filter='dtwc/.*' -quiet $(git ls-files 'dtwc/*.cpp' 'dtwc/**/*.cpp')
 #
 # Or single-file:
 #   clang-tidy -p build dtwc/Problem.cpp
@@ -116,22 +116,7 @@ HeaderFilterRegex: '^(dtwc|tests)/.*\.(hpp|h)$'
 
 FormatStyle: file
 
-# Allow the project-specific naming (lower_snake for functions + data_t trailing type alias).
 CheckOptions:
-  - key: readability-identifier-naming.ClassCase
-    value: CamelCase
-  - key: readability-identifier-naming.StructCase
-    value: CamelCase
-  - key: readability-identifier-naming.FunctionCase
-    value: lower_case
-  - key: readability-identifier-naming.VariableCase
-    value: lower_case
-  - key: readability-identifier-naming.PrivateMemberSuffix
-    value: _
-  - key: readability-identifier-naming.TypedefCase
-    value: lower_case
-  - key: readability-identifier-naming.TypedefSuffix
-    value: _t
   - key: bugprone-argument-comment.StrictMode
     value: false
   - key: performance-unnecessary-value-param.AllowedTypes
