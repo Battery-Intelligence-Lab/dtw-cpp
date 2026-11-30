@@ -478,14 +478,6 @@ NB_MODULE(_dtwcpp_core, m)
     .value("DBA", dtwc::algorithms::BarycenterMethod::DBA)
     .value("SoftDTW", dtwc::algorithms::BarycenterMethod::SoftDTW);
 
-  nb::class_<dtwc::algorithms::OneBatchPAMOptions>(m, "OneBatchPAMOptions")
-    .def(nb::init<>())
-    .def_rw("n_clusters", &dtwc::algorithms::OneBatchPAMOptions::n_clusters)
-    .def_rw("batch_size", &dtwc::algorithms::OneBatchPAMOptions::batch_size)
-    .def_rw("max_iter", &dtwc::algorithms::OneBatchPAMOptions::max_iter)
-    .def_rw("random_seed", &dtwc::algorithms::OneBatchPAMOptions::random_seed)
-    .def_rw("relative_tolerance", &dtwc::algorithms::OneBatchPAMOptions::relative_tolerance);
-
   const auto barycenter_method_name = [](dtwc::algorithms::BarycenterMethod m) {
     switch (m) {
       case dtwc::algorithms::BarycenterMethod::SSG: return "SSG";
@@ -1317,21 +1309,6 @@ NB_MODULE(_dtwcpp_core, m)
   // =========================================================================
   // FastCLARA
   // =========================================================================
-
-  nb::class_<dtwc::algorithms::CLARAOptions>(m, "CLARAOptions")
-    .def(nb::init<>())
-    .def_rw("n_clusters", &dtwc::algorithms::CLARAOptions::n_clusters)
-    .def_rw("sample_size", &dtwc::algorithms::CLARAOptions::sample_size)
-    .def_rw("n_samples", &dtwc::algorithms::CLARAOptions::n_samples)
-    .def_rw("max_iter", &dtwc::algorithms::CLARAOptions::max_iter)
-    .def_rw("random_seed", &dtwc::algorithms::CLARAOptions::random_seed)
-    .def("__repr__", [](const dtwc::algorithms::CLARAOptions &o) {
-      return "CLARAOptions(k=" + std::to_string(o.n_clusters)
-             + ", sample_size=" + std::to_string(o.sample_size)
-             + ", n_samples=" + std::to_string(o.n_samples)
-             + ", max_iter=" + std::to_string(o.max_iter)
-             + ", seed=" + std::to_string(o.random_seed) + ")";
-    });
 
   m.def("fast_clara", [](dtwc::Problem &prob, dtwc::index_t n_clusters, dtwc::index_t sample_size, int n_samples, int max_iter, std::uint64_t seed) {
     dtwc::algorithms::CLARAOptions opts;
