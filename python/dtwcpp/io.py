@@ -443,6 +443,9 @@ def save_dataset_parquet(
     ------
     ImportError
         If *pyarrow* is not installed.
+    ValueError
+        If *names* does not give one distinct name per column (rectangular) or
+        per series (ragged).
     """
     pa, pq = _import_pyarrow()
     normalized, is_ragged = _normalize_series_input(data)
@@ -460,10 +463,14 @@ def save_dataset_parquet(
             cols["name"] = pa.array([str(n) for n in names], type=pa.string())
         table = pa.table(cols)
     else:
-        columns = names if names and len(names) == normalized.shape[1] else [
-            f"t{i}" for i in range(normalized.shape[1])
-        ]
-        table = pa.table({col: normalized[:, i] for i, col in enumerate(columns)})
+        n_cols = normalized.shape[1]
+        if names is not None and (len(names) != n_cols or len(set(names)) != n_cols):
+            raise ValueError(
+                f"names must be {n_cols} distinct column names, one per time step; got {len(names)} "
+                f"({len(set(names))} distinct)."
+            )
+        columns = list(names) if names is not None else [f"t{i}" for i in range(n_cols)]
+        table = pa.table([normalized[:, i] for i in range(n_cols)], names=columns)
     pq.write_table(table, str(path), compression="snappy")
 
 

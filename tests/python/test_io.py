@@ -367,6 +367,9 @@ class TestParquet:
         loaded, names = load_dataset_parquet(p)
         np.testing.assert_allclose(loaded, sample_data, atol=1e-10)
         assert names == col_names
+        for bad in (col_names[:-1], ["a"] * len(col_names)):  # one distinct name per column
+            with pytest.raises(ValueError, match="distinct column names"):
+                save_dataset_parquet(sample_data, p, names=bad)
 
     def test_roundtrip_auto_names(self, tmp_path, sample_data):
         p = tmp_path / "data.parquet"

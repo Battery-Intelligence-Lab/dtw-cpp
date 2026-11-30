@@ -28,13 +28,12 @@ n_series, length, n_clusters = 60, 40, 3
 
 groups = [rng.standard_normal((20, length)) + k * 15 for k in range(n_clusters)]
 X = np.vstack(groups)                         # (60, 40) float64
-names = [f"series_{i}" for i in range(len(X))]
 
 with tempfile.TemporaryDirectory() as tmp:
     parquet_path = Path(tmp) / "timeseries.parquet"
     arrow_path   = Path(tmp) / "timeseries.arrow"
 
-    save_dataset_parquet(X, parquet_path, names=names)
+    save_dataset_parquet(X, parquet_path)
     print(f"Saved {len(X)} series to {parquet_path.name} "
           f"({parquet_path.stat().st_size / 1024:.1f} KB)")
 
