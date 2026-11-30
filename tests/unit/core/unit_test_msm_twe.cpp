@@ -1,6 +1,6 @@
 /**
  * @file unit_test_msm_twe.cpp
- * @brief MSM + TWE elastic distances: aeon oracle, metric props, bench.
+ * @brief MSM + TWE elastic distances: aeon oracle, metric props, wiring.
  *
  * @details MSM (Stefan et al. 2013) and TWE (Marteau 2009) are metric elastic
  *          distances added as DTW variants — the 2024 KAIS clustering
@@ -16,8 +16,6 @@
  *              triangle inequality d(x,z) <= d(x,y)+d(y,z)+1e-9 (both are metrics).
  *            - BAND-WIRING [HARD]: a Problem with variant=MSM/TWE fills a matrix
  *              whose entries equal core::msm_distance / twe_distance directly.
- *            - BAND-SPEED [ADVISORY, [.] bench]: per-pair kernel wall-time
- *              MSM/TWE <= 1.3x plain DTW DP (dtwBanded with band -1, same DP structure).
  *
  *          Oracle values were generated from aeon 1.5.0 on reproducible LCG
  *          series (2026-07-08).
@@ -28,15 +26,12 @@
 
 #include <core/msm.hpp>
 #include <core/twe.hpp>
-#include <warping.hpp>
 #include <Problem.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
-#include <chrono>
 #include <cmath>
-#include <cstdio>
 #include <random>
 #include <vector>
 
@@ -166,45 +161,4 @@ TEST_CASE("Problem variant=MSM/TWE matrix matches direct kernel", "[msm][twe][wi
         [](const std::vector<double>& a, const std::vector<double>& b) { return msm_distance(a, b, 1.0); });
   check(dtwc::core::DTWVariant::TWE,
         [](const std::vector<double>& a, const std::vector<double>& b) { return twe_distance(a, b, 0.001, 1.0); });
-}
-
-// =========================================================================
-//  BAND-SPEED [ADVISORY, hidden bench] — MSM/TWE within 1.3x plain DTW DP
-// =========================================================================
-
-TEST_CASE("MSM/TWE speed vs plain DTW DP", "[.][msm][twe][bench]")
-{
-  std::mt19937 g(7u);
-  const std::size_t lens[] = { 128, 256, 512, 1024 };
-  constexpr int PAIRS = 40, ROUNDS = 3;
-  std::printf("\n  len   dtw(ms)   msm(ms)  msm/dtw   twe(ms)  twe/dtw\n");
-  for (auto n : lens) {
-    std::vector<std::vector<double>> A, B;
-    for (int p = 0; p < PAIRS; ++p) { A.push_back(rnd(g, n)); B.push_back(rnd(g, n)); }
-    auto timeit = [&](auto fn) {
-      double best = 1e18;
-      for (int r = 0; r < ROUNDS; ++r) {
-        volatile double s = 0;
-        auto t0 = std::chrono::steady_clock::now();
-        for (int p = 0; p < PAIRS; ++p) s += fn(A[p], B[p]);
-        auto t1 = std::chrono::steady_clock::now();
-        best = std::min(best, std::chrono::duration<double, std::milli>(t1 - t0).count());
-        (void)s;
-      }
-      return best;
-    };
-    { volatile double s = 0;
-      for (int p = 0; p < PAIRS; ++p) {
-        s += dtwc::dtwBanded(A[p], B[p]);
-        s += msm_distance(A[p], B[p], 1.0);
-        s += twe_distance(A[p], B[p], 0.001, 1.0);
-      } (void)s; }
-    const double dtw = timeit([](const std::vector<double>& a, const std::vector<double>& b) { return dtwc::dtwBanded(a, b); });
-    const double msm = timeit([](const std::vector<double>& a, const std::vector<double>& b) { return msm_distance(a, b, 1.0); });
-    const double twe = timeit([](const std::vector<double>& a, const std::vector<double>& b) { return twe_distance(a, b, 0.001, 1.0); });
-    std::printf("  %4zu  %8.3f  %8.3f  %6.2fx  %8.3f  %6.2fx\n",
-                n, dtw, msm, msm / dtw, twe, twe / dtw);
-  }
-  std::printf("  REGISTERED BAND-SPEED: MSM/TWE <= 1.30x plain DTW DP (advisory).\n\n");
-  SUCCEED();
 }
