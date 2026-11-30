@@ -108,7 +108,8 @@ clusters as multivariate from its path and as univariate series from `as_series(
 - `skip_rows` drops leading lines of a file (a header), of each file in a folder,
   the leading rows of a Parquet file, or leading series in memory.
 - The delimiter is inferred from the extension unless given: a tab for `.tsv`
-  and `.txt`, else a comma.
+  and `.txt`, else a comma; the files of a folder default to a comma whatever their
+  extension.
 - `name` names the run and prefixes its result files. Without one it is the
   file's or folder's name without extension, and `dataset` for series in memory.
 - `dtype` is the precision the series are stored in: `float64` (the default) or
@@ -363,7 +364,7 @@ two collections `X` (`M` series) and `Y` (`N` series) without clustering (omitti
 | call | `dtwc::cdist(X, Y, dist = {}, device = CPU, idx = 0, prec = Auto, share = -1.0, fallback = false)` / `cdist(X, Y, config)` / `cdist_f32(...)` / `cdist(Dataset, Dataset, ...)` | `dtwcpp.cdist(X, Y=None, *, variant="standard", band=-1, metric="l1", ..., ndim=None, dtype=None, matrix_dtype="float64", device=None, gpu_precision="auto", gpu_share=-1.0, fallback=False)` | `dtwc.cdist(X, Y, 'Band', -1, 'Variant', 'standard', 'Device', '', 'Dtype', '', 'MatrixDtype', 'float64', ...)` (`dtwc.distance.cdist` alias) |
 | returns | `std::vector<double>` (`std::vector<float>` from `cdist_f32`) of `M × N` values, row-major | `np.ndarray` of shape `(M, N)` (`float64` or `float32`) | `M × N` numeric matrix (`double` or `single`) |
 
-In C++, `dtwc::cdist(Data, Data, Config)` throws `InvalidInput` if `config.matrix_dtype == Precision::Float32` — call `dtwc::cdist_f32` for single-precision output (or `dtwc::distance::cdist` for `std::vector<std::vector<T>>`). If one collection is stored as `Float32` and the other as `Float64`, the `Float32` side is widened to `Float64`; `cdist_f32` / `matrix_dtype="float32"` throws `InvalidInput` if any distance overflows float32. `band < -1` and `0 <= band < |n - m|` throw `InvalidInput` in `cdist` (and `cluster` / `compute_distance_matrix`) before any device check, regardless of `fallback`, whereas pairwise `distance::dtw` returns `DBL_MAX` / `sys.float_info.max` / `realmax` (`1.79769e+308`) for infeasible non-negative bands.
+In C++, `dtwc::cdist(Data, Data, Config)` throws `InvalidInput` if `config.matrix_dtype == Precision::Float32` — call `dtwc::cdist_f32` for single-precision output (or `dtwc::distance::cdist` for `std::vector<std::vector<T>>`). If one collection is stored as `Float32` and the other as `Float64`, the `Float32` side is widened to `Float64`; `cdist_f32` / `matrix_dtype="float32"` throws `InvalidInput` if any distance overflows float32. `band < -1` throws `InvalidInput` in `cdist` (and `cluster` / `compute_distance_matrix`) before any device check, regardless of `fallback`; `0 <= band < |n - m|` throws `InvalidInput` once the series are known, after the device request is judged (a `fallback` notice can precede it), whereas pairwise `distance::dtw` returns `DBL_MAX` / `sys.float_info.max` / `realmax` (`1.79769e+308`) for infeasible non-negative bands.
 
 Standard univariate DTW dispatches across OpenMP + pre-packed SIMD lanes (`PackedLanesPanel` up to 64 MiB) on
 `cpu`, CUDA rectangular kernels (`compute_medoid_distances_cuda`) on `gpu`, and a dynamic two-ended work queue (or static split via `gpu_share`) on `cpu+gpu` (where `gpu_precision="auto"` resolves to `FP64` so GPU and CPU rows match precision). Apple Metal does not implement rectangular cross-collection `cdist` and raises `DeviceError` unless `fallback` runs it on CPU. All DTW variants (`ddtw`, `wdtw`, `adtw`, `softdtw` raw values, `msm`, `twe`), missing-value strategies, and multivariate modes (`dependent`, `independent`) run in parallel on CPU. A GPU `device` the kernels or machine cannot honour raises `DeviceError`, or with `fallback` (Python `fallback=True`, MATLAB `'Fallback', true`, C++ `Config::fallback`) computes on the CPU with one notice on `stderr`.
@@ -397,7 +398,7 @@ disp(est.predict(X(1:2, :) + 0.1));
 The parameters are `n_clusters` (3), `method` (`"pam"`), `variant`, `band`,
 `max_iter`, `n_init`, `wdtw_g`, `adtw_penalty`, `sdtw_gamma`, `msm_c`, `twe_nu`, `twe_lambda`,
 `mv_mode`, `missing_strategy`, `metric`, `batch_size`, `random_state`, `device` and
-`fallback`, with `cluster()`'s defaults; MATLAB's properties are the same words in
+`fallback`, with `cluster()`'s defaults (Python also takes `dtype`, `matrix_dtype` and `ram_limit`); MATLAB's properties are the same words in
 CamelCase (`NClusters`, `Method`, ..., `RandomState`, `Device`, `Fallback`) and its fitted
 values are `Labels`, `MedoidIndices`, `Inertia` and `ClusterCenters`. `fit` runs
 `n_init` restarts on one distance matrix, restart `i` seeded `random_state + i`,

@@ -92,7 +92,7 @@ old distances. The distance settings are the ones `cluster()` takes: `variant`
 `zero_cost`, `arow`, `interpolate`) and `mv_mode` (`dependent` or `independent`,
 for multivariate series; supported on `Problem.set_distance` and `distance.dtw` across C++, Python, and MATLAB). Multivariate series hold `ndim` values per time step,
 interleaved. A `Problem` computes on the CPU until its device is set; it does
-not follow the process device ([Devices](../../guides/devices/)). Note that `assign_clusters`, `calculate_medoids`, `set_result`, `print_clusters`, `set_metric`, `set_random_seed`, `set_name`, and `use_mmap_distance_matrix` are available on C++/Python `Problem`, while MATLAB `Problem` exposes `set_distance`, `cluster`, `fast_pam`, `fast_clara`, and checkpoints.
+not follow the process device ([Devices](../../guides/devices/)). Note that `assign_clusters`, `calculate_medoids`, `set_result`, `print_clusters`, `set_random_seed`, and `use_mmap_distance_matrix` are available on C++/Python `Problem`; `set_metric` and `set_name` are C++ only (Python has `set_distance(metric=...)` and the `name` property), while MATLAB `Problem` exposes `set_distance`, `cluster`, `fast_pam`, `fast_clara`, and checkpoints.
 
 `set_device(device, index, fallback)` with `fallback` makes the device a wish: where a fill or a method starts
 and the GPU cannot honour the request (no GPU backend or usable GPU, a variant, missing-data strategy,
