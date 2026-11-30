@@ -85,25 +85,13 @@ inline void UCR_2018(const fs::path &data_dir, const fs::path &results_dir)
 
   fs::path out_folder = results_dir / "benchmark";
 
-  std::ofstream timing_file(out_folder / "timing_all.csv", std::ios_base::out);
+  const auto timing_path = out_folder / "timing_all.csv";
+  auto timing_file = open_output(timing_path); // creates the folder, throws IOError on failure
 
   timing_file << "Name,fill_distance_matrix,MIPclustering,write_result_files\n";
-  std::string reportName = "MILP_results";
-  // UCR_list
-  std::vector<fs::path> dataofInterest{
-    //(data_dir / "benchmark/UCRArchive_2018/UMD/UMD_TEST.tsv"),
-    // (data_dir / "benchmark/UCRArchive_2018/TwoPatterns/TwoPatterns_TEST.tsv")
-    //(data_dir / "benchmark/UCRArchive_2018/Coffee/Coffee_TEST.tsv"),
-    //(data_dir / "benchmark/UCRArchive_2018/FaceFour/FaceFour_TEST.tsv"),
-    (data_dir / "benchmark/UCRArchive_2018/AllGestureWiimoteX/AllGestureWiimoteX_TEST.tsv"),
-    //(data_dir / "benchmark/UCRArchive_2018/AllGestureWiimoteZ/AllGestureWiimoteZ_TEST.tsv")
-
-  };
-
-  dataofInterest = UCR_list; // Comment this out to do an individual testing.
 
   size_t solved = 0;
-  for (auto &file_path : dataofInterest) {
+  for (auto &file_path : UCR_list) {
     dl.path(file_path);
     auto stem_str = file_path.stem().string();
     dtwc::Problem prob{ "sqr_" + stem_str, dl }; // Create a problem.
@@ -142,6 +130,7 @@ inline void UCR_2018(const fs::path &data_dir, const fs::path &results_dir)
     const auto time_3 = clk.duration();
     timing_file << stem_str << ',' << time_1 << ',' << time_2 << ',' << time_3 << '\n';
   }
+  close_output(timing_file, timing_path);
 }
 
 
