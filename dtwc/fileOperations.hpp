@@ -19,7 +19,7 @@
 #include "io/parse_number.hpp" // exact, locale-free floating-point parsing
 
 #include <algorithm>  // for std::sort
-#include <charconv>   // for from_chars (integers)
+#include <charconv>   // for from_chars_result
 #include <cmath>      // for isfinite
 #include <cstdlib>    // for size_t
 #include <filesystem> // for operator<<, path, operator/, directory_iterator
@@ -260,12 +260,7 @@ namespace text_io_detail {
       if (token.empty())
         throw_numeric_field_error(path, row, column, "empty numeric field", token);
 
-      if (equals_ascii_ci(token, "nan")) {
-        if constexpr (std::is_floating_point_v<T>)
-          return std::numeric_limits<T>::quiet_NaN();
-        else
-          throw_numeric_field_error(path, row, column, "NaN is invalid for an integer field", token);
-      }
+      if (equals_ascii_ci(token, "nan")) return std::numeric_limits<T>::quiet_NaN();
 
       std::string_view parsed = token;
       // One leading '+' is accepted; "+-1" is not a number.
@@ -273,20 +268,15 @@ namespace text_io_detail {
         parsed.remove_prefix(1);
       T value{};
       const char *const last = parsed.data() + parsed.size();
-      std::from_chars_result result;
-      if constexpr (std::is_floating_point_v<T>)
-        result = io::parse_number(parsed.data(), last, value); // not std::from_chars: macOS 26+ only
-      else
-        result = std::from_chars(parsed.data(), last, value);
+      const std::from_chars_result result =
+        io::parse_number(parsed.data(), last, value); // not std::from_chars: macOS 26+ only
 
       if (result.ec == std::errc::result_out_of_range)
         throw_numeric_field_error(path, row, column, "numeric field is out of range", token);
       if (result.ec != std::errc{} || result.ptr != last)
         throw_numeric_field_error(path, row, column, "invalid numeric field", token);
-      if constexpr (std::is_floating_point_v<T>) {
-        if (!std::isfinite(value))
-          throw_numeric_field_error(path, row, column, "unapproved non-finite numeric field", token);
-      }
+      if (!std::isfinite(value))
+        throw_numeric_field_error(path, row, column, "unapproved non-finite numeric field", token);
       return value;
     }
   }
@@ -484,8 +474,8 @@ struct LoadOptions
 };
 
 /// Load one-series-per-file data from `folder_path`, returning `{series, stem_names}`.
-template <typename T, typename Tpath>
-auto load_folder(const Tpath &folder_path, const LoadOptions &opts = {})
+template <typename T>
+auto load_folder(const fs::path &folder_path, const LoadOptions &opts = {})
 {
   validate_ndata(opts.Ndata, "load_folder");
   if (opts.verbose > 0) std::cout << "Reading data:\n";
