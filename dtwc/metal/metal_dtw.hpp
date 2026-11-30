@@ -65,7 +65,7 @@ struct MetalDistMatResult : public dtwc::gpu::DistMatResultBase {
 /// Check if Metal is available (MTLCreateSystemDefaultDevice succeeds).
 bool metal_available();
 
-/// Get Metal device info string (GPU name, core count, unified memory size).
+/// Get Metal device info string (GPU name, registry id, recommended working-set size).
 std::string metal_device_info();
 
 /// Series i of an entry's series, its Float64 values where they lie (a view's or owned); it does not throw.

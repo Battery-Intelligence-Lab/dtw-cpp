@@ -15,6 +15,9 @@
  *          backend decodes here:
  *            - decode_pair(): host + CUDA device, FP64 seed + 64-bit integer
  *              correction loop.
+ *            - cuda_dtw.cu keeps one more copy, decode_pair_typed<float>, for
+ *              the FP32 Triangle kernels (float sqrt seed plus the same integer
+ *              correction, so they run no FP64 instruction); keep it in step.
  *            - kDecodePairMSL: Metal Shading Language source (integer-only,
  *              64-bit `long`). MSL has no FP64, so it uses an exact integer
  *              square-root seed instead; it produces bit-identical (i, j).

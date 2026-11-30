@@ -14,8 +14,8 @@
  *      via __shfl_up_sync. Single-pass (L <= 32 * TILE_W) touches no border
  *      buffer; multi-pass runs a persistent warp grid where lane 31 writes
  *      column borders into per-warp L2-resident global slices and lane 0 reads
- *      them on the next pass. TILE_W=4 for L <= 128 or FP64; TILE_W=8 for
- *      FP32 L > 128.
+ *      them on the next pass. TILE_W=1 for L <= 32, TILE_W=4 for L <= 128 or
+ *      FP64, TILE_W=8 for FP32 L > 128.
  *   2. dtw_wavefront_fallback_kernel: clean 3-buffer anti-diagonal wavefront
  *      used only when pair parallelism is too small for warp-per-pair on long
  *      series (num_pairs < 8 * sm_count && max_L > 1024) or when the warp

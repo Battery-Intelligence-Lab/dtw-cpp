@@ -385,7 +385,7 @@ TEST_CASE("Metal row-major banded kernel matches CPU banded reference", "[metal]
   if (!dtwc::metal::metal_available()) SKIP("Metal unavailable");
 
   // Mid-length so we can run in a single correctness pass.
-  //   band*4 = 20 < L = 400  -> row-major banded dispatcher fires.
+  //   band*20 = 100 < L = 400 -> row-major banded dispatcher fires.
   const size_t N = 6;
   const size_t L = 400;
   const int band = 5;
@@ -442,10 +442,10 @@ TEST_CASE("Metal row-major banded kernel handles long series tight band", "[meta
 TEST_CASE("Metal wide band still routes to wavefront kernel", "[metal][banded]")
 {
   if (!dtwc::metal::metal_available()) SKIP("Metal unavailable");
-  // band*4 >= L  -> stays on wavefront, not banded-row.
+  // band*20 >= L -> stays on wavefront, not banded-row.
   const size_t N = 4;
   const size_t L = 200;
-  const int band = 100; // band*4 = 400 >= L=200 -> wavefront
+  const int band = 100; // band*20 = 2000 >= L=200 -> wavefront
   auto series = generate_random_series(N, L, 33);
 
   dtwc::metal::MetalDistMatOptions opts;
