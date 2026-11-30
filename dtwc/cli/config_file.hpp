@@ -82,6 +82,7 @@ private:
       const auto first = line.find_first_not_of(" \t\r");
       if (first == std::string::npos || line[first] == '#') continue;
       if (line[first] == '[') return true;
+      if (line.compare(first, 3, "---") == 0 || line[first] == '%') return false; // a YAML document marker or directive
       const auto equals = line.find('=', first);
       const auto colon = line.find(':', first);
       return equals != std::string::npos && (colon == std::string::npos || equals < colon);
@@ -135,10 +136,13 @@ private:
         continue;
       }
       const std::string joined = CLI::detail::join(path, ".");
-      if (value.is_sequence())
+      if (value.is_sequence()) {
+        // No element is no value, like null: CLI11 would take the bare key as a flag that is given.
+        if (value.empty())
+          throw CLI::ConfigError("key '" + joined + "' is an empty list; omit the key to use the default");
         for (const fkyaml::node &element : value)
           item.inputs.push_back(scalar_text(element, joined));
-      else
+      } else
         item.inputs.push_back(scalar_text(value, joined));
       items.push_back(std::move(item));
     }

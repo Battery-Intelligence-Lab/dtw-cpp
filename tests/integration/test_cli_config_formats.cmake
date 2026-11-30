@@ -85,6 +85,16 @@ file(WRITE "${unknown_key}" "not-a-real-option: 1\nverbose: true\n")
 set(null_value "${WORK_ROOT}/null_value.yaml")
 file(WRITE "${null_value}" "band: ~\nverbose: true\n")
 
+set(empty_list "${WORK_ROOT}/empty_list.yaml")
+file(WRITE "${empty_list}" "verbose: []
+")
+
+set(marker_comment "${WORK_ROOT}/marker_comment.yaml")
+file(WRITE "${marker_comment}" "--- # experiment k=5
+n-clusters: 3
+verbose: true
+")
+
 set(malformed "${WORK_ROOT}/invalid.yaml")
 file(WRITE "${malformed}" "method: [pam, kmedoids\nverbose: true\n")
 
@@ -129,6 +139,16 @@ if(HAS_YAML)
     run_cli(null_value --config "${null_value}" -i "${INPUT}" -o "${WORK_ROOT}/g")
     expect_nonzero(null_value)
     expect(null_value "band.*is null")
+
+    # (h) an empty list is not "unset" either: `verbose: []` would turn the flag on.
+    run_cli(empty_list --config "${empty_list}" -i "${INPUT}" -o "${WORK_ROOT}/h")
+    expect_nonzero(empty_list)
+    expect(empty_list "verbose.*empty list")
+
+    # (i) a `=` in the comment after a leading `---` does not make the file TOML.
+    run_cli(marker_comment --config "${marker_comment}" -i "${INPUT}" -o "${WORK_ROOT}/i")
+    expect_zero(marker_comment)
+    expect(marker_comment "Clusters:[ 	]+3")
 
     # (f) malformed YAML fails and names the file.
     run_cli(malformed --config "${malformed}" -i "${INPUT}" -o "${WORK_ROOT}/f")
