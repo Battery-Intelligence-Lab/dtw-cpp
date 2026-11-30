@@ -39,25 +39,13 @@ macro(dtwc_enable_cppcheck WARNINGS_AS_ERRORS)
   endif()
 endmacro()
 
-macro(dtwc_enable_clang_tidy target WARNINGS_AS_ERRORS)
+macro(dtwc_enable_clang_tidy WARNINGS_AS_ERRORS)
   find_program(CLANGTIDY clang-tidy)
   if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
     # CMake hands clang-tidy the compiler's command, which it reads GNU-style: an MSVC-style compiler's /options read
     # as files (/EHsc lost: every throw an error) and -openmp:... as -o. A clang build checks the same sources.
     message(STATUS "clang-tidy: not run with an MSVC-style compiler (cl, clang-cl); a clang build runs it")
   elseif(CLANGTIDY)
-    if(NOT CMAKE_CXX_COMPILER_ID MATCHES ".*Clang")
-      get_target_property(TARGET_PCH ${target} INTERFACE_PRECOMPILE_HEADERS)
-      if("${TARGET_PCH}" STREQUAL "TARGET_PCH-NOTFOUND")
-        get_target_property(TARGET_PCH ${target} PRECOMPILE_HEADERS)
-      endif()
-      if(NOT ("${TARGET_PCH}" STREQUAL "TARGET_PCH-NOTFOUND"))
-        message(
-          SEND_ERROR
-            "clang-tidy cannot be enabled with non-clang compiler and PCH, clang-tidy fails to handle gcc's PCH file")
-      endif()
-    endif()
-
     set(CLANG_TIDY_OPTIONS
         ${CLANGTIDY}
         -extra-arg=-Wno-unknown-warning-option

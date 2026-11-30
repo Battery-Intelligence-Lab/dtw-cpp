@@ -39,7 +39,6 @@ macro(dtwc_setup_options)
   _dtwc_maintainer_option(ENABLE_SANITIZER_MEMORY "Enable memory sanitizer" OFF)
   _dtwc_maintainer_option(ENABLE_CLANG_TIDY "Enable clang-tidy analysis" ${DTWC_DEV_MODE})
   _dtwc_maintainer_option(ENABLE_CPPCHECK "Enable cppcheck analysis (opt-in, DEV_MODE too: its findings are not cleared)" OFF)
-  _dtwc_maintainer_option(ENABLE_PCH "Enable precompiled headers" OFF)
   _dtwc_maintainer_option(ENABLE_CACHE "Enable ccache" ${DTWC_DEV_MODE})
 
   if(NOT PROJECT_IS_TOP_LEVEL OR NOT DTWC_DEV_MODE)
@@ -54,7 +53,6 @@ macro(dtwc_setup_options)
       DTWC_ENABLE_SANITIZER_MEMORY
       DTWC_ENABLE_CLANG_TIDY
       DTWC_ENABLE_CPPCHECK
-      DTWC_ENABLE_PCH
       DTWC_ENABLE_CACHE)
   endif()
 endmacro()
@@ -112,15 +110,6 @@ macro(dtwc_local_options)
     ${DTWC_ENABLE_SANITIZER_THREAD}
     ${DTWC_ENABLE_SANITIZER_MEMORY})
 
-  if(DTWC_ENABLE_PCH)
-    target_precompile_headers(
-      dtwc_options
-      INTERFACE
-      <vector>
-      <string>
-      <utility>)
-  endif()
-
   if(DTWC_ENABLE_CACHE)
     include(cmake/Cache.cmake)
     dtwc_enable_cache()
@@ -128,7 +117,7 @@ macro(dtwc_local_options)
 
   include(cmake/StaticAnalyzers.cmake)
   if(DTWC_ENABLE_CLANG_TIDY)
-    dtwc_enable_clang_tidy(dtwc_options ${DTWC_WARNINGS_AS_ERRORS})
+    dtwc_enable_clang_tidy(${DTWC_WARNINGS_AS_ERRORS})
   endif()
 
   if(DTWC_ENABLE_CPPCHECK)
