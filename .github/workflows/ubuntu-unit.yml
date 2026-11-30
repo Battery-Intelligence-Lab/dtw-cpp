@@ -22,6 +22,7 @@ jobs:
           - CC: gcc-12
             CXX: g++-12
             compiler: gcc-12 g++-12
+            build_type: Release  # the only optimised, non-sanitizer leg: fast-FP and -march flags apply in Release only
           - CC: clang-16
             CXX: clang++-16
             compiler: clang-16 libomp-16-dev
@@ -61,7 +62,7 @@ jobs:
               -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O1 -g -fno-omit-frame-pointer" \
               -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O1 -g -fno-omit-frame-pointer"
           else
-            cmake .. -DCMAKE_BUILD_TYPE=Debug -DDTWC_BUILD_TESTING=ON
+            cmake .. -DCMAKE_BUILD_TYPE=${{ matrix.build_type || 'Debug' }} -DDTWC_BUILD_TESTING=ON
           fi
         working-directory: build_dir
         env:
@@ -80,7 +81,7 @@ jobs:
           if [ "${{ matrix.sanitizer }}" = "true" ]; then
             ctest -j2 -C RelWithDebInfo --output-on-failure
           else
-            ctest -j2 -C Debug --output-on-failure
+            ctest -j2 -C ${{ matrix.build_type || 'Debug' }} --output-on-failure
           fi
         working-directory: build_dir
         env:
