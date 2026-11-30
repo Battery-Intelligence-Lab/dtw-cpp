@@ -58,6 +58,8 @@ sudo apt install -y cuda-toolkit-12-6
 sudo apt install -y nvidia-cuda-toolkit
 ```
 
+This package is CUDA 12.0 on Ubuntu 24.04, which meets the 12.0 minimum above; Ubuntu 22.04 ships CUDA 11.5, which does not, so use Option 1 there.
+
 After installation, ensure CUDA is on your `PATH`:
 
 ```bash
@@ -135,7 +137,7 @@ The CUDA backend accelerates distance matrix fills (including `cdist` / `cdist_f
 | `DeviceError: CUDA error at <file>:<line> (<call>): <message>` | A CUDA runtime call failed; the text names the call and CUDA's own message | Act on CUDA's message; the file and line locate the call in `dtwc/cuda/`. |
 | `[dtwc] warning: CUDA could not pin N bytes of host memory; the run continues on pageable memory, ...` on stderr | The CUDA runtime would not pin that many bytes of host memory for a staging buffer | Nothing is wrong with the result: the copies are slower (pageable memory serialises them). Free host memory and rerun if the speed matters. It prints once for each buffer. |
 | CUDA not available on macOS | Apple does not ship NVIDIA drivers | No fix -- use Linux or Windows with an NVIDIA GPU. |
-| `undefined reference to cudaXxx` | CUDA libraries not linked | Ensure `LD_LIBRARY_PATH` includes `/usr/local/cuda/lib64`. |
+| `undefined reference to cudaXxx` | CUDA runtime not linked | Link `CUDA::cudart` (`find_package(CUDAToolkit)` in the consuming project). For `libcudart.so: cannot open shared object file` at run time, put `/usr/local/cuda/lib64` on `LD_LIBRARY_PATH`. |
 
 ### General Tips
 
