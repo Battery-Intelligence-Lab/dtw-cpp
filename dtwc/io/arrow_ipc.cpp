@@ -366,16 +366,19 @@ bool aligned(const ArrowArrayView *view)
   return true;
 }
 
+/// The fields of `schema`, it and its children's, depth first.
+std::size_t fields_of(const ArrowSchema &schema)
+{
+  std::size_t n = 1;
+  for (std::int64_t i = 0; i < schema.n_children; ++i) n += fields_of(*schema.children[i]);
+  return n;
+}
+
 /// The index nanoarrow's decoder gives column `c`: every field depth first, the batch's root not counted.
 std::int64_t field_index(const ArrowSchema &schema, std::int64_t c)
 {
-  const auto fields = [](const auto &self, const ArrowSchema *field) -> std::int64_t {
-    std::int64_t n = 1;
-    for (std::int64_t i = 0; i < field->n_children; ++i) n += self(self, field->children[i]);
-    return n;
-  };
   std::int64_t index = 0;
-  for (std::int64_t i = 0; i < c; ++i) index += fields(fields, schema.children[i]);
+  for (std::int64_t i = 0; i < c; ++i) index += static_cast<std::int64_t>(fields_of(*schema.children[i]));
   return index;
 }
 
@@ -1331,14 +1334,6 @@ std::size_t heap(std::size_t bytes) { return bytes + heap_block_added(bytes); }
 /// A string's heap block for `chars` characters: none within its own buffer (15 characters in each standard library's
 /// string), else its characters, its terminator and the rounding of its capacity (at most 15 more).
 std::size_t string_bytes(std::size_t chars) { return chars <= 15 ? 0 : heap(chars + 16); }
-
-/// The fields of `schema`, it and its children's, depth first.
-std::size_t fields_of(const ArrowSchema &schema)
-{
-  std::size_t n = 1;
-  for (std::int64_t i = 0; i < schema.n_children; ++i) n += fields_of(*schema.children[i]);
-  return n;
-}
 
 /// The threads OpenMP gives a parallel region: a team's size at most.
 std::size_t thread_count() { return static_cast<std::size_t>(std::max(1, get_max_threads())); }
