@@ -235,6 +235,7 @@ Result cluster(Dataset &&dataset, const Config &cfg)
     config.skip_cols = 0;
     config.skip_rows = 0;
     config.delimiter = '\0';
+    config.column.clear();
     return run(config, std::move(*loaded));
   }
   config.input = path_to_utf8(dataset.path());
