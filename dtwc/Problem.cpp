@@ -1787,10 +1787,6 @@ void Problem::cluster_by_kmedoids_lloyd()
                 << Nc << " medoids are initialised.\n"
                 << "Start clustering:\n";
 
-    // A caller's init_fun may leave the medoids unset; it is then called a second time.
-    if (centroids_ind.empty())
-      init_fun(*this, random_seed_ + static_cast<std::uint64_t>(i_rand));
-
     auto oldmedoids = centroids_ind;
     bool converged = false;
     int actual_iters = 0;
@@ -1829,7 +1825,6 @@ void Problem::cluster_by_kmedoids_lloyd()
     if (verbose_)
       std::cout << "Procedure is completed with cost: " << total_cost << '\n';
 
-    last_iterations_ = actual_iters;
     if (verbose_) {
       std::cout << (converged ? "Medoids are same for last two iterations, algorithm is converged!\n"
                               : "Maximum iteration is reached before medoids are converged!\n");
