@@ -6,7 +6,7 @@ Performance measurements on a laptop with:
 - **GPU**: NVIDIA GeForce RTX 3070 Laptop (5120 CUDA cores, 8 GB VRAM, CC 8.6)
 - **OS**: Windows 11, MSVC 19.40, CUDA 12.2
 
-## Final GPU Performance (FP32 Auto-Precision)
+## Final GPU Performance (FP32 Auto-Precision), historical: April 2026, pre-v2.0 prototype kernels
 
 | N | L | GPU (ms) | CPU (ms) | **Speedup** | Kernel Used |
 |---|---|---|---|---|---|

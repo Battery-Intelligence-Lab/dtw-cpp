@@ -119,11 +119,11 @@ Direct `compute_distance_matrix_metal` vs same path through language wrapper:
 
 | Language | Overhead | Path |
 |---|---|---|
-| Python (nanobind) | **−0.5% to +0.9%** | `dtwcpp.compute_distance_matrix_metal` |
+| Python (nanobind) | **−0.5% to +0.9%** | `dtwcpp.compute_distance_matrix(..., device="gpu")` |
 | MATLAB (MEX, R2024b) | +8.5% to +17% vs direct Metal | `Problem.fill_distance_matrix` |
 | MATLAB | **< 1%** vs Python `Problem.fill_distance_matrix` (same path) | same |
 
-The apparent MATLAB overhead (8.5–17%) turned out to be the `Problem::fillDistanceMatrix` wrapper path vs direct `compute_distance_matrix_metal`; that same gap appears in Python when going through `Problem`. Comparing like-for-like, both bindings are within 1% of native C++.
+The apparent MATLAB overhead (8.5–17%) turned out to be the `Problem::fill_distance_matrix` wrapper path vs direct `compute_distance_matrix_metal`; that same gap appears in Python when going through `Problem`. Comparing like-for-like, both bindings are within 1% of native C++.
 
 MATLAB 10 k verification:
 - 10 × 10 000: 103.81 ms (C++ 108 ms)
@@ -145,10 +145,10 @@ Achieved on Metal DTW (each cell ≈ 6 FP32 ops: sub, abs, 3 min, add):
 | 200 × 500 | 48.5 × 10⁹ | 291 | 2.14% |
 | 50 × 2 500 | 52.4 × 10⁹ | 315 | 2.31% |
 
-Low FLOP fraction is expected: DTW is a DP recurrence (each cell depends on three neighbors), memory-bandwidth-bound rather than compute-bound. Register-tiling the inner loop (cuDTW++ style) could lift utilization into the 8–12% range (≈ 2–4× current Metal perf on short-medium series); not attempted in this pass.
+Low FLOP fraction is expected: DTW is a DP recurrence (each cell depends on three neighbors), memory-bandwidth-bound rather than compute-bound. Register-tiling the inner loop (cuDTW++ style) could lift utilization into the 8–12% range (≈ 2–4× current Metal perf on short-medium series); not attempted in this pass (since added for unbanded L ≤ 256 as `regtile_w4` / `regtile_w8`; the numbers above predate it).
 
 ---
 
 ## 8. What's not yet benchmarked / known gaps
 
-- **Register-tile kernel**: short series (max_L ≤ 128) would see the biggest win. Current wavefront uses ~32 threads per pair and under-utilizes the SIMD group; the new `dtw_banded_row` kernel is memory-bound at ≈ 7 % GPU occupancy. A `simd_shuffle`-based register-tile kernel is the next step. Implementation is non-trivial MSL + warp-shuffle work.
+- **Register-tile kernel**: short series (max_L ≤ 128) would see the biggest win. Current wavefront uses ~32 threads per pair and under-utilizes the SIMD group; the new `dtw_banded_row` kernel is memory-bound at ≈ 7 % GPU occupancy. A `simd_shuffle`-based register-tile kernel has since been added (`regtile_w4` / `regtile_w8`, unbanded, max_L ≤ 128 / ≤ 256) and `BM_metal_regtile_short` times it; its numbers are not recorded on this page.
