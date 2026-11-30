@@ -30,7 +30,7 @@ from typing import Any
 import numpy as np
 
 # ---------------------------------------------------------------------------
-# Timeout mechanism (cross-platform)
+# Timeout mechanism (SIGALRM on POSIX; time_fn checks the clock on Windows)
 # ---------------------------------------------------------------------------
 class TimeoutError(Exception):
     pass
@@ -51,27 +51,6 @@ if sys.platform != "win32":
 
         def __exit__(self, *args):
             signal.alarm(0)
-else:
-    # Windows: use threading-based timeout
-    import threading
-    import ctypes
-
-    class timeout_context:
-        def __init__(self, seconds: int):
-            self.seconds = seconds
-            self._deadline = None
-
-        def __enter__(self):
-            self._deadline = time.monotonic() + self.seconds
-            return self
-
-        def __exit__(self, *args):
-            pass
-
-        def check(self):
-            """Call periodically inside the benchmark to check timeout."""
-            if time.monotonic() > self._deadline:
-                raise TimeoutError("Benchmark timed out")
 
 
 # ---------------------------------------------------------------------------
@@ -222,8 +201,7 @@ def time_fn(fn, *args, n_repeats: int = 3, timeout_sec: int = 300, **kwargs) -> 
         try:
             t0 = time.perf_counter()
             if sys.platform == "win32":
-                # Windows: check wall clock after each call
-                deadline = t0 + timeout_sec
+                # Windows: no SIGALRM, so the wall clock is checked after the call returns
                 result = fn(*args, **kwargs)
                 elapsed = time.perf_counter() - t0
                 if elapsed > timeout_sec:
@@ -383,7 +361,8 @@ def main():
     parser = argparse.ArgumentParser(description="Cross-library DTW benchmark")
     parser.add_argument("--quick", action="store_true", help="Run quick subset")
     parser.add_argument("--timeout", type=int, default=300,
-                        help="Per-benchmark timeout in seconds (default: 300)")
+                        help="Per-benchmark timeout in seconds (default: 300); "
+                             "on Windows it is checked after the call returns")
     parser.add_argument("--repeats", type=int, default=3,
                         help="Number of repetitions (default: 3)")
     args = parser.parse_args()
