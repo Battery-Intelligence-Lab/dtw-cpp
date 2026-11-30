@@ -512,9 +512,10 @@ _ENTRIES = {
 @pytest.mark.parametrize("entry", list(_ENTRIES))
 @pytest.mark.parametrize(("data", "message"), [
     (np.array(_TWO_GROUPS) + 1j, "Complex data not supported"),
+    (list(np.array(_TWO_GROUPS) + 1j), "Complex data not supported"),
     (np.array(_TWO_GROUPS[0]), "2-D array"),
     (np.array(_TWO_GROUPS)[:, :, None], "2-D array"),
-], ids=["complex", "1-D", "3-D"])
+], ids=["complex", "list-of-complex", "1-D", "3-D"])
 def test_what_is_not_series_is_refused_everywhere(entry, data, message):
     """One conversion behind every entry: complex values are refused, never cast
     to their real part, and a 1-D or 3-D array is refused naming the forms taken."""
