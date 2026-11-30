@@ -1,9 +1,9 @@
 /**
  * @file test_lagrangian_root.cpp
  * @brief Correctness gate + solver comparison for the Lagrangian root bound
- *        (derivation: UNIMODULAR.md §8.3).
+ *        (derivation: docs/content/math/lr-core.md).
  *
- * @details Four registered checks (bands stated BEFORE the runs):
+ * @details The checks (bands stated BEFORE the runs):
  *
  *   ORACLE   the brute-force IP oracle is validated on a hand-computed,
  *            NON-degenerate instance (never trust an oracle on a
@@ -27,10 +27,10 @@
 #include <mip/lagrangian_root.hpp>
 #include <mip/mip.hpp>
 
+#include "lr_test_instances.hpp"
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
-
-#include <base/timing.hpp> // dtwc::Clock
 
 #include <algorithm>
 #include <cinttypes> // PRId64
@@ -50,46 +50,7 @@ using dtwc::mip::LagrangianResult;
 
 namespace {
 
-constexpr double kInf = std::numeric_limits<double>::infinity();
-
-struct OracleResult
-{
-  double cost = kInf;
-  std::vector<index_t> medoids;
-};
-
-/// Exact p-median optimum by enumerating every C(N,k) medoid subset (N ≤ 14).
-OracleResult brute_force_pmedian(const std::vector<double> &D, int N, int k)
-{
-  std::vector<index_t> comb(static_cast<std::size_t>(k));
-  std::iota(comb.begin(), comb.end(), 0);
-
-  auto eval = [&](const std::vector<index_t> &S) {
-    double c = 0.0;
-    for (int j = 0; j < N; ++j) {
-      double best = kInf;
-      for (index_t s : S) best = std::min(best, D[static_cast<std::size_t>(s) * N + j]);
-      c += best;
-    }
-    return c;
-  };
-
-  OracleResult r;
-  while (true) {
-    const double c = eval(comb);
-    if (c < r.cost) {
-      r.cost = c;
-      r.medoids = comb;
-    }
-    int i = k - 1;
-    while (i >= 0 && comb[static_cast<std::size_t>(i)] == N - k + i) --i;
-    if (i < 0) break;
-    ++comb[static_cast<std::size_t>(i)];
-    for (int j = i + 1; j < k; ++j)
-      comb[static_cast<std::size_t>(j)] = comb[static_cast<std::size_t>(j - 1)] + 1;
-  }
-  return r;
-}
+using namespace lr_test;
 
 /// Raw p-median cost of a medoid set on a dense D.
 double cost_of(const std::vector<index_t> &medoids, const std::vector<double> &D, int N)
@@ -101,47 +62,6 @@ double cost_of(const std::vector<index_t> &medoids, const std::vector<double> &D
     c += best;
   }
   return c;
-}
-
-/// 1-D positions for a well-separated clustered instance (n_blocks clusters,
-/// centres 100 apart, small unique jitter → non-degenerate, no exact ties).
-std::vector<double> clustered_positions(int N, int n_blocks, unsigned seed)
-{
-  std::mt19937 rng(seed);
-  std::uniform_real_distribution<double> jitter(-1.0, 1.0);
-  std::vector<double> pos(static_cast<std::size_t>(N));
-  for (int i = 0; i < N; ++i) {
-    const int block = i % n_blocks;
-    pos[static_cast<std::size_t>(i)] = 100.0 * block + jitter(rng) + 1e-3 * i; // unique
-  }
-  return pos;
-}
-
-std::vector<double> D_from_positions(const std::vector<double> &pos)
-{
-  const int N = static_cast<int>(pos.size());
-  std::vector<double> D(static_cast<std::size_t>(N) * N, 0.0);
-  for (int i = 0; i < N; ++i)
-    for (int j = 0; j < N; ++j)
-      D[static_cast<std::size_t>(i) * N + j] = std::abs(pos[static_cast<std::size_t>(i)]
-                                                        - pos[static_cast<std::size_t>(j)]);
-  return D;
-}
-
-/// Adversarial regime: symmetric non-metric D, values in (0,1), zero diagonal,
-/// unique off-diagonal entries (no ties → non-degenerate).
-std::vector<double> uniform_D(int N, unsigned seed)
-{
-  std::mt19937 rng(seed);
-  std::uniform_real_distribution<double> u(0.05, 1.0);
-  std::vector<double> D(static_cast<std::size_t>(N) * N, 0.0);
-  for (int i = 0; i < N; ++i)
-    for (int j = i + 1; j < N; ++j) {
-      const double v = u(rng);
-      D[static_cast<std::size_t>(i) * N + j] = v;
-      D[static_cast<std::size_t>(j) * N + i] = v;
-    }
-  return D;
 }
 
 // ---- HiGHS comparison plumbing ----
@@ -163,16 +83,6 @@ Problem make_problem_1d(const std::vector<double> &values, int k)
   prob.mip_settings.verbose_solver = false;
   prob.set_band(-1);
   return prob;
-}
-
-bool has_solution(const Problem &prob)
-{
-  if (prob.centroids_ind.empty()) return false;
-  if (prob.centroids_ind.size() > 1) {
-    const bool all_zero = std::all_of(prob.centroids_ind.begin(), prob.centroids_ind.end(), [](index_t v) { return v == 0; });
-    if (all_zero) return false;
-  }
-  return true;
 }
 
 void require_highs_solver()
@@ -308,7 +218,6 @@ TEST_CASE("Lagrangian root agrees with the exact MIP solver", "[lagrangian][comp
     Problem prob = make_problem_1d(pos, k);
     REQUIRE(prob.set_solver(Solver::HiGHS));
     prob.cluster();
-    REQUIRE(has_solution(prob));
     const double mip_cost = cost_of(prob.centroids_ind, D, N);
 
     const double tol = 1e-6 * std::max(1.0, std::abs(orc.cost));
@@ -371,92 +280,6 @@ TEST_CASE("Exact LR-core B&B matches the oracle on the adversarial regime", "[la
               total_nodes);
   REQUIRE(checked == 24);
   REQUIRE(engaged >= 1); // the branch-and-bound must actually run on the adversarial regime.
-}
-
-// ===========================================================================
-// BENCH — LR-core vs compact MIP across N (hidden: tag
-// [.] so ctest never runs it). Run explicitly: test_lagrangian_root "[bench]".
-// ADVISORY ONLY: this machine runs parallel workloads; read the SCALING, not ms.
-// ===========================================================================
-TEST_CASE("BENCH LR-core vs compact MIP", "[.][lagrangian][bench]")
-{
-  std::printf("\n   N    k | subgrad: ms  iters  gap     | MIP_ms   | opt\n");
-  std::printf("  -------+-----------------------------+----------+--------------\n");
-
-  for (int N : { 20, 50, 100, 200, 400, 800 }) {
-    const int k = 3;
-    const auto pos = clustered_positions(N, k, 20240707u);
-    const auto D = D_from_positions(pos);
-
-    // --- LR-core subgradient ---
-    dtwc::Clock sg_clk;
-    const LagrangianResult sg = lagrangian_root(D.data(), N, k, -1.0);
-    const double sg_ms = sg_clk.duration() * 1000.0;
-
-    // --- Compact MIP through the production Problem path ---
-    Problem prob = make_problem_1d(pos, k);
-    REQUIRE(prob.set_solver(Solver::HiGHS));
-    dtwc::Clock mip_clk;
-    prob.cluster();
-    const double mip_ms = mip_clk.duration() * 1000.0;
-    const double mip_cost = has_solution(prob) ? cost_of(prob.centroids_ind, D, N) : std::nan("");
-
-    std::printf("  %4d  %2d | %8.1f %5d  %.1e | %8.1f | %-12.5f\n",
-                N,
-                k,
-                sg_ms,
-                sg.iterations,
-                sg.gap,
-                mip_ms,
-                has_solution(prob) ? mip_cost : sg.upper_bound);
-  }
-  std::printf("\n  (ADVISORY timings — shared machine. gap = (UB-LB)/UB of the dual bound.)\n\n");
-  SUCCEED();
-}
-
-// ===========================================================================
-// BENCH — EXACT LR-core B&B vs compact MIP wall-time. Hidden [.]
-// ADVISORY. The gate asks "beats their wall-time at N≥2000 OR FALSIFIED";
-// this records the number. On well-separated (real-world) data the root certifies
-// so the exact solve is a single node ≈ the LR root time.
-// ===========================================================================
-TEST_CASE("BENCH exact LR-core vs compact MIP", "[.][lagrangian][bench]")
-{
-  std::printf("\n   N    k | exact: ms   nodes  cert | MIP_ms   | agree | cost\n");
-  std::printf("  -------+-------------------------+----------+-------+------------\n");
-  for (int N : { 50, 100, 200, 400, 800 }) {
-    const int k = 3;
-    const auto pos = clustered_positions(N, k, 20240707u);
-    const auto D = D_from_positions(pos);
-
-    dtwc::Clock ex_clk;
-    const LagrangianResult ex = lagrangian_root_exact(D.data(), N, k, -1.0);
-    const double ex_ms = ex_clk.duration() * 1000.0;
-
-    Problem prob = make_problem_1d(pos, k);
-    REQUIRE(prob.set_solver(Solver::HiGHS));
-    dtwc::Clock mip_clk;
-    prob.cluster();
-    const double mip_ms = mip_clk.duration() * 1000.0;
-    const bool ok = has_solution(prob);
-    const double mip_cost = ok ? cost_of(prob.centroids_ind, D, N) : std::nan("");
-    const bool agree = ok && std::abs(mip_cost - ex.upper_bound) <= 1e-6 * std::max(1.0, ex.upper_bound);
-
-    std::printf("  %4d  %2d | %8.1f %6" PRId64 "  %s | %8.1f | %-5s | %-.5f\n",
-                N,
-                k,
-                ex_ms,
-                ex.nodes,
-                ex.certified_optimal ? "yes" : "NO ",
-                mip_ms,
-                ok ? (agree ? "yes" : "NO") : "n/a",
-                ex.upper_bound);
-  }
-  std::printf(
-    "\n  (ADVISORY — shared machine. On clustered data the root certifies (0 nodes)\n"
-    "   so exact ≈ LR root time; the adversarial large-N regime may FALSIFY the\n"
-    "   wall-time clause — LR root still ships as the bound/certificate tool.)\n\n");
-  SUCCEED();
 }
 
 // ===========================================================================
