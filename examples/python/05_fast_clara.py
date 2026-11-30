@@ -3,14 +3,14 @@
 @brief DTWC++ FastCLARA — Scalable k-medoids for large datasets.
 @details
 Demonstrates: fast_clara() for datasets too large for full PAM,
-CLARAOptions, comparison with FastPAM.
+comparison with FastPAM.
 
 FastCLARA runs FastPAM on random subsamples and picks the best
 medoids, avoiding the O(N^2) distance matrix of full PAM.
 
 References:
   Kaufman & Rousseeuw (1990). "Finding Groups in Data."
-  Schubert & Rousseeuw (2021). JMLR 22(1), 4653-4688.
+  Schubert & Rousseeuw (2021). Information Systems 101, 101804.
 @author Volkan Kumtepeli
 @date 03 Apr 2026
 """
