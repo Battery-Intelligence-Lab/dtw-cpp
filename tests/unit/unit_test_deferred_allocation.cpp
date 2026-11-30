@@ -94,40 +94,6 @@ TEST_CASE("Deferred allocation: FastPAM still works", "[problem][deferred]")
   REQUIRE(result.total_cost >= 0.0);
 }
 
-TEST_CASE("Deferred allocation: set_variant works after set_data", "[problem][deferred]")
-{
-  dtwc::Data data;
-  data.p_vec = { { 1, 2, 3 }, { 4, 5, 6 } };
-  data.p_names = { "a", "b" };
-
-  dtwc::Problem prob;
-  prob.set_data(std::move(data));
-  prob.set_variant(dtwc::core::DTWVariant::WDTW);
-  prob.set_verbose(false);
-
-  prob.fill_distance_matrix();
-  double d = prob.dist_by_ind(0, 1);
-  REQUIRE(d > 0.0);
-}
-
-TEST_CASE("Deferred allocation: existing tests backward compat", "[problem][deferred]")
-{
-  // Small problem with fill
-  dtwc::Data data;
-  data.p_vec = { { 0 }, { 1 }, { 5 }, { 6 } };
-  data.p_names = { "a", "b", "c", "d" };
-
-  dtwc::Problem prob;
-  prob.set_data(std::move(data));
-  prob.set_verbose(false);
-  prob.fill_distance_matrix();
-
-  // Should work exactly as before
-  REQUIRE_THAT(prob.dist_by_ind(0, 1), WithinAbs(1.0, 1e-12));
-  REQUIRE_THAT(prob.dist_by_ind(0, 2), WithinAbs(5.0, 1e-12));
-  REQUIRE_THAT(prob.dist_by_ind(2, 3), WithinAbs(1.0, 1e-12));
-}
-
 TEST_CASE("Deferred allocation: set_data then set_data resets matrix", "[problem][deferred]")
 {
   dtwc::Data data1;

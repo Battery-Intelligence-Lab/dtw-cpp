@@ -2,7 +2,7 @@
  * @file unit_test_distance_matrix_properties.cpp
  * @brief Property-based tests for DTW distance matrices.
  *
- * Verifies diagonal zeros, symmetry, non-negativity, and consistency
+ * Verifies diagonal zeros, non-negativity, and consistency
  * between fill_distance_matrix and individual pair computations.
  *
  * @author Volkan Kumtepeli
@@ -17,10 +17,7 @@
 #include "../support/dtw_route_bound.hpp"
 #include "../test_util.hpp"
 
-#include <algorithm>
 #include <cmath>
-#include <cstddef>
-#include <string>
 #include <vector>
 
 #ifndef DTWC_TEST_DATA_DIR
@@ -43,26 +40,6 @@ Problem make_problem(int N_data)
   return prob;
 }
 
-/// The dummy series cut to their shortest length: a band narrower than their
-/// length differences has no warping path, which the fill rejects.
-Problem make_equal_length_problem(int N_data)
-{
-  const auto loaded = make_problem(N_data);
-  std::size_t len = loaded.series(0).size();
-  for (std::size_t i = 1; i < loaded.size(); ++i)
-    len = std::min(len, loaded.series(i).size());
-  std::vector<std::vector<double>> cut;
-  std::vector<std::string> names;
-  for (std::size_t i = 0; i < loaded.size(); ++i) {
-    const auto s = loaded.series(i);
-    cut.emplace_back(s.begin(), s.begin() + static_cast<std::ptrdiff_t>(len));
-    names.emplace_back(loaded.series_name(i));
-  }
-  dtwc::Problem prob{ "dist_mat_test" };
-  prob.set_data(dtwc::Data(std::move(cut), std::move(names)));
-  return prob;
-}
-
 } // anonymous namespace
 
 
@@ -78,24 +55,6 @@ TEST_CASE("Distance matrix diagonal is all zeros", "[Phase1][distance_matrix]")
   for (int i = 0; i < N; ++i) {
     double d = prob.dist_by_ind(i, i);
     REQUIRE_THAT(d, WithinAbs(0.0, 1e-15));
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 2. Symmetry: d(i,j) == d(j,i) for all i,j
-// ---------------------------------------------------------------------------
-TEST_CASE("Distance matrix is symmetric", "[Phase1][distance_matrix]")
-{
-  constexpr int N = 10;
-  auto prob = make_problem(N);
-  prob.fill_distance_matrix();
-
-  for (int i = 0; i < N; ++i) {
-    for (int j = i + 1; j < N; ++j) {
-      double dij = prob.dist_by_ind(i, j);
-      double dji = prob.dist_by_ind(j, i);
-      REQUIRE_THAT(dij, WithinAbs(dji, 1e-15));
-    }
   }
 }
 

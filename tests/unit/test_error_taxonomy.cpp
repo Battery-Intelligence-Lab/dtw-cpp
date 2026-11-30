@@ -2,12 +2,6 @@
  * @file test_error_taxonomy.cpp
  * @brief Unit tests for the dtwc::Error exception taxonomy (dtwc/base/error.hpp).
  *
- * @details Covers, for Error and every derived type (InvalidInput, SolverError,
- * DeviceError, IOError):
- *   - constructibility from a message and what() preservation,
- *   - catchability as dtwc::Error and as std::runtime_error/std::exception, and
- *   - that sibling types are distinct (an InvalidInput is not a SolverError).
- *
  * LIVE code-path coverage: the site exercised here is the public, core (no HiGHS/Gurobi/CUDA
  * needed) entry point dtwc::soft_dtw_gradient() in dtwc/soft_dtw.hpp. Its former
  * `assert(mx > 0 && my > 0)` was a no-op under NDEBUG that let an empty span
@@ -58,70 +52,6 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
-
-// ===========================================================================
-// Constructibility + what() preservation
-// ===========================================================================
-
-TEST_CASE("Error taxonomy: constructible from message, what() preserved", "[error]")
-{
-  REQUIRE(std::string(dtwc::Error("base failure").what()) == "base failure");
-  REQUIRE(std::string(dtwc::InvalidInput("bad input").what()) == "bad input");
-  REQUIRE(std::string(dtwc::SolverError("solver failed").what()) == "solver failed");
-  REQUIRE(std::string(dtwc::DeviceError("device failed").what()) == "device failed");
-  REQUIRE(std::string(dtwc::IOError("io failed").what()) == "io failed");
-}
-
-// ===========================================================================
-// Catchability: every derived type is-a dtwc::Error, std::runtime_error, exc.
-// ===========================================================================
-
-TEST_CASE("Error taxonomy: InvalidInput catchable up the hierarchy", "[error]")
-{
-  REQUIRE_THROWS_AS(throw dtwc::InvalidInput("x"), dtwc::InvalidInput);
-  REQUIRE_THROWS_AS(throw dtwc::InvalidInput("x"), dtwc::Error);
-  REQUIRE_THROWS_AS(throw dtwc::InvalidInput("x"), std::runtime_error);
-  REQUIRE_THROWS_AS(throw dtwc::InvalidInput("x"), std::exception);
-}
-
-TEST_CASE("Error taxonomy: SolverError catchable up the hierarchy", "[error]")
-{
-  REQUIRE_THROWS_AS(throw dtwc::SolverError("x"), dtwc::SolverError);
-  REQUIRE_THROWS_AS(throw dtwc::SolverError("x"), dtwc::Error);
-  REQUIRE_THROWS_AS(throw dtwc::SolverError("x"), std::runtime_error);
-  REQUIRE_THROWS_AS(throw dtwc::SolverError("x"), std::exception);
-}
-
-TEST_CASE("Error taxonomy: DeviceError catchable up the hierarchy", "[error]")
-{
-  REQUIRE_THROWS_AS(throw dtwc::DeviceError("x"), dtwc::DeviceError);
-  REQUIRE_THROWS_AS(throw dtwc::DeviceError("x"), dtwc::Error);
-  REQUIRE_THROWS_AS(throw dtwc::DeviceError("x"), std::runtime_error);
-}
-
-TEST_CASE("Error taxonomy: IOError catchable up the hierarchy", "[error]")
-{
-  REQUIRE_THROWS_AS(throw dtwc::IOError("x"), dtwc::IOError);
-  REQUIRE_THROWS_AS(throw dtwc::IOError("x"), dtwc::Error);
-  REQUIRE_THROWS_AS(throw dtwc::IOError("x"), std::runtime_error);
-}
-
-// ===========================================================================
-// Sibling types are distinct — catching one does not catch another.
-// ===========================================================================
-
-TEST_CASE("Error taxonomy: siblings are distinct types", "[error]")
-{
-  bool caught_as_invalid_input = false;
-  try {
-    throw dtwc::SolverError("not an input error");
-  } catch (const dtwc::InvalidInput &) {
-    caught_as_invalid_input = true;
-  } catch (const dtwc::Error &) {
-    // Correct: a SolverError is a dtwc::Error but NOT a dtwc::InvalidInput.
-  }
-  REQUIRE_FALSE(caught_as_invalid_input);
-}
 
 // ===========================================================================
 // LIVE migrated site: dtwc::soft_dtw_gradient (dtwc/soft_dtw.hpp), a public

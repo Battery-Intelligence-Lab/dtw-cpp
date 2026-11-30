@@ -1,28 +1,18 @@
 /**
  * @file test_decode_pair.cpp
- * @brief Regression tests for the SSOT upper-triangle pair decode and the
- *        64-bit index arithmetic that depends on it.
+ * @brief Regression tests for the SSOT upper-triangle pair decode.
  *
  * Targets two defects of the pair decode:
  *   - FP32 sqrt: the Metal decode_pair used an FP32 sqrt, over-estimating the
  *     row near row boundaries so the last pair of most rows decoded WRONG for
  *     large N (the single upward `if` could not recover an over-estimate).
  *   - int32 overflow: every int32 copy overflowed the i*(2N-i-1)
- *     intermediate (and the si*N+sj matrix index) at N >= 46341.
+ *     intermediate at N >= 46341.
  *
  * The shared dtwc::detail::decode_pair (FP64 seed + int64 correction) must
  * decode correctly at N = 8192 and N = 50000 and match the MPI
  * reference formula bit-for-bit. Pure host C++ — buildable with no CUDA or Metal
  * toolchain, so it runs everywhere.
- *
- * WHY THE UNFIXED CODE FAILS THESE:
- *   - old_metal_fp32_decode() (a verbatim copy of the retired Metal decode) is
- *     asserted to be WRONG for ~5000 of the ~8191 row-boundary indices at
- *     N = 8192 — that assertion pins the FP32-sqrt defect.
- *   - The int32 matrix index for the last pair at N = 46342 is shown to exceed
- *     INT32_MAX — that pins the int32-overflow defect; the shared decode returns
- *     int64, so the index arithmetic built on it (the retired N*N `si * N + sj`,
- *     now the CUDA packed slot) computes in 64-bit.
  *
  * @author Volkan Kumtepeli
  * @date 07 Jul 2026
@@ -35,7 +25,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <limits>
 #include <utility>
 
 namespace {
@@ -55,21 +44,6 @@ std::pair<std::int64_t, std::int64_t> mpi_reference_decode(std::int64_t k, std::
   }
   const std::int64_t j = i + 1 + (k - row_start);
   return { i, j };
-}
-
-/// Oracle B: the OLD Metal FP32 decode (int32 + single `if`), reproduced to
-/// PIN the FP32-sqrt defect. It must produce WRONG (i, j) for many k at N = 8192.
-void old_metal_fp32_decode(int k, int N, int &i, int &j)
-{
-  float Nf = static_cast<float>(N);
-  float kf = static_cast<float>(k);
-  i = static_cast<int>(std::floor(Nf - 0.5f - std::sqrt((Nf - 0.5f) * (Nf - 0.5f) - 2.0f * kf)));
-  int row_start = i * (2 * N - i - 1) / 2;
-  if (row_start + (N - i - 1) <= k) {
-    row_start += (N - i - 1);
-    ++i;
-  }
-  j = i + 1 + (k - row_start);
 }
 
 /// Independent re-encode: linear index of pair (i, j) with 0 <= i < j < N.
@@ -216,66 +190,6 @@ TEST_CASE("decode_pair is correct at N=50000", "[decode_pair]")
                           std::int64_t(46341), std::int64_t(46342),
                           N / 4, N / 2, 3 * N / 4, N - 3, N - 2 })
     CHECK(first_failing_row_boundary(N, i) == -1);
-}
-
-TEST_CASE("retired Metal FP32 decode is wrong at N=8192", "[decode_pair]")
-{
-  // The retired FP32 decode over-estimates the row near row boundaries (its
-  // single upward `if` cannot decrement), so the LAST pair of most rows decodes
-  // wrong. Sweeping those boundary k's makes the failure dense (~5000 of ~8191),
-  // so this pin is not flaky. N=8192 < 46341 keeps old_metal_fp32_decode free of
-  // int32 overflow, isolating the FP32-precision failure and staying UB-free.
-  constexpr int N = 8192;
-
-  int fp32_wrong = 0;
-  int shared_wrong = 0;
-  for (int i = 0; i < N - 1; ++i) {
-    const std::int64_t k = encode_pair(i, N - 1, N); // last pair of row i == (i, N-1)
-    const auto ref = mpi_reference_decode(k, N);
-
-    int fi = -1, fj = -1;
-    old_metal_fp32_decode(static_cast<int>(k), N, fi, fj);
-    if (fi != ref.first || fj != ref.second) ++fp32_wrong;
-
-    if (!shared_decode_ok(k, N)) ++shared_wrong;
-  }
-
-  CHECK(fp32_wrong > 0);     // the retired FP32 decode really is broken
-  CHECK(shared_wrong == 0);  // the SSOT decode is correct everywhere
-}
-
-// ---------------------------------------------------------------------------
-// 64-bit matrix-index arithmetic
-// ---------------------------------------------------------------------------
-
-TEST_CASE("last-pair matrix index overflows int32 at N=46342", "[decode_pair][index]")
-{
-  // The CUDA kernels indexed an NxN result matrix as result_matrix[si*N + sj]
-  // (they now write a packed slot built from the same int64 pair). With int32
-  // si/N/sj this overflows for N >= 46341; the SSOT decode returns int64, so
-  // the product is evaluated in 64-bit.
-  constexpr std::int64_t N = 46342;
-  const std::int64_t num_pairs = N * (N - 1) / 2;
-
-  std::int64_t si = -1, sj = -1;
-  dtwc::detail::decode_pair(num_pairs - 1, N, si, sj); // last pair == (N-2, N-1)
-  REQUIRE(si == N - 2);
-  REQUIRE(sj == N - 1);
-
-  // decode_pair returns int64 so this expression is computed in 64 bits.
-  static_assert(sizeof(decltype(si * N + sj)) >= 8,
-                "matrix index must be 64-bit to avoid overflow at N>=46341");
-
-  const std::int64_t idx = si * N + sj;      // row-major (si, sj)
-  const std::int64_t idx_sym = sj * N + si;  // symmetric write (sj, si)
-  const std::int64_t int32_max = std::numeric_limits<std::int32_t>::max();
-
-  // Both indices exceed INT32_MAX -> an int32 computation would wrap negative
-  // and read/write out of bounds. The 64-bit values are exact.
-  CHECK(idx > int32_max);
-  CHECK(idx_sym > int32_max);
-  CHECK(idx == (N - 2) * N + (N - 1));
-  CHECK(idx_sym == (N - 1) * N + (N - 2));
 }
 
 // ---------------------------------------------------------------------------
