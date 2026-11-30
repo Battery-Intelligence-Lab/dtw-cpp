@@ -252,6 +252,7 @@ struct SourceFacts
                               ///< io::IpcFile::streams), whatever the method
   bool halves = false;        ///< --dtype float32 halves `series`: float64 values read from text, on a CPU (a GPU
                               ///< takes Float64 series only)
+  bool float32 = false;       ///< the series are float32 already, so --dtype float32 is no way out
   Device device = Device::CPU; ///< where the run computes: a GPU has no float32 way out, cpu+gpu streams nothing
   std::size_t streamed = 0;   ///< what a streamed run holds after its stream: every series' name and label
   std::size_t n_series = 0;
@@ -362,7 +363,7 @@ MemoryPlan plan_memory(const SourceFacts &facts, std::size_t budget, bool explic
   // The refusal: what the run holds beside the working set of `threads`, and the ways out that apply.
   const auto refuse = [&](const std::string &what, int threads, const std::string &needs) {
     std::vector<std::string> ways{ "Raise --ram-limit" };
-    if (!uses_gpu(facts.device)) ways.emplace_back("read the series as float32 (--dtype float32)");
+    if (!uses_gpu(facts.device) && !facts.float32) ways.emplace_back("read the series as float32 (--dtype float32)");
     if (!facts.clara_method) ways.emplace_back("use --method clara");
     if (threads > 1) ways.emplace_back("run fewer threads (OMP_NUM_THREADS)");
     plan.route = Route::Refused;
@@ -596,6 +597,7 @@ MemoryPlan plan_of(RunContext &ctx, Method resolved, const std::optional<algorit
   facts.can_stream = can_stream;
   facts.streams = streams;
   facts.halves = ctx.format == InputFormat::Text && precision == core::Precision::Float64 && !uses_gpu(ctx.config.device);
+  facts.float32 = precision == core::Precision::Float32;
   facts.device = ctx.config.device;
   facts.streamed = streamed;
   facts.n_series = ctx.n_series;
