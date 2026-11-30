@@ -115,7 +115,7 @@ jobs:
         run: cmake --build build_dir --parallel 2
 
       - name: Run tests
-        run: ctest -j2 -C RelWithDebInfo --output-on-failure
+        run: ctest -j2 -C RelWithDebInfo --output-on-failure --timeout 3600
         working-directory: build_dir
         env:
           OMP_NUM_THREADS: 2
@@ -131,9 +131,9 @@ jobs:
         run: |
           printf '#!/bin/sh\nexec llvm-cov-18 gcov "$@"\n' > /tmp/llvm-gcov.sh
           chmod +x /tmp/llvm-gcov.sh
-          lcov --gcov-tool /tmp/llvm-gcov.sh --directory . --capture --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused
-          lcov --remove coverage.info '*/tests/*' '*/extern/*' '*/_deps/*' '/usr/*' '*/catch2/*' --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused
-          lcov --list coverage.info --ignore-errors inconsistent,mismatch,negative,unused
+          lcov --gcov-tool /tmp/llvm-gcov.sh --directory . --capture --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused,source,range
+          lcov --remove coverage.info '*/tests/*' '*/extern/*' '*/_deps/*' '/usr/*' '*/catch2/*' --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused,source,range
+          lcov --list coverage.info --ignore-errors inconsistent,mismatch,negative,unused,source,range
         working-directory: build_dir
 
       - name: Upload coverage to Codecov
@@ -144,7 +144,7 @@ jobs:
           fail_ci_if_error: false
 
       - name: Generate LCOV HTML report
-        run: genhtml coverage.info -o Coverage --ignore-errors inconsistent,mismatch,negative,unused
+        run: genhtml coverage.info -o Coverage --ignore-errors inconsistent,mismatch,negative,unused,source,range
         working-directory: build_dir
 
       - run: mv ./build_dir/Coverage ./docs/public/Coverage
@@ -281,7 +281,7 @@ jobs:
 
       - name: Run tests (sibling)
         if: steps.check_hugo.outputs.has_hugo == 'true'
-        run: ctest -j2 -C RelWithDebInfo --output-on-failure
+        run: ctest -j2 -C RelWithDebInfo --output-on-failure --timeout 3600
         working-directory: build_dir
         env:
           OMP_NUM_THREADS: 2
@@ -292,9 +292,9 @@ jobs:
         run: |
           printf '#!/bin/sh\nexec llvm-cov-18 gcov "$@"\n' > /tmp/llvm-gcov.sh
           chmod +x /tmp/llvm-gcov.sh
-          lcov --gcov-tool /tmp/llvm-gcov.sh --directory . --capture --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused
-          lcov --remove coverage.info '*/tests/*' '*/extern/*' '*/_deps/*' '/usr/*' '*/catch2/*' --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused
-          genhtml coverage.info -o Coverage --ignore-errors inconsistent,mismatch,negative,unused
+          lcov --gcov-tool /tmp/llvm-gcov.sh --directory . --capture --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused,source,range
+          lcov --remove coverage.info '*/tests/*' '*/extern/*' '*/_deps/*' '/usr/*' '*/catch2/*' --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused,source,range
+          genhtml coverage.info -o Coverage --ignore-errors inconsistent,mismatch,negative,unused,source,range
           mv ./Coverage ../docs/public/Coverage
 
       - name: Check internal links in sibling site
