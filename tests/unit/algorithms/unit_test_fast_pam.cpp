@@ -256,8 +256,8 @@ TEST_CASE("seeded FastPAM completes the medoid set when all weights are zero",
           "[fast_pam][seeded][degenerate]")
 {
   // Exercises dtwc::fast_pam. Identical series drive every BUILD sampling
-  // weight to exactly zero, so core::distance_sampling_weights returns
-  // total == 0 and core::kmedoids_pp must complete the distinct medoid set
+  // weight to exactly zero, so the total is 0
+  // and core::kmedoids_pp must complete the distinct medoid set
   // deterministically instead of constructing an invalid weighted distribution.
   // The k-means++ siblings of this case are in unit_test_clustering_algorithms.cpp.
   Problem prob("fast_pam_identical_series");

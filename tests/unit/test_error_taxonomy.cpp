@@ -35,7 +35,6 @@
 #include <base/error.hpp>
 #include <base/missing_utils.hpp>
 #include <checkpoint.hpp>
-#include <core/distance_sampling_weights.hpp>
 #include <core/matrix_io.hpp>
 #include <initialisation.hpp>
 #include <io/read_data.hpp>
@@ -204,7 +203,6 @@ TEST_CASE("GT-4: each converted file raises its contract type from a live site",
   const fs::path bad_csv = write_file(dir.path, "bad.csv", "1,2,3\n4,abc,6\n");
   const fs::path garbage = write_file(dir.path, "garbage.bin", "not a cache");
   const double nan = std::numeric_limits<double>::quiet_NaN();
-  const double inf = std::numeric_limits<double>::infinity();
 
   struct Row
   {
@@ -237,8 +235,6 @@ TEST_CASE("GT-4: each converted file raises its contract type from a live site",
         std::vector<double> buffer;
         (void)dtwc::interpolate_linear_into(std::vector<double>{ nan, nan }, buffer);
       } },
-    { "distance_sampling_weights.hpp: a non-finite distance", "InvalidInput",
-      [inf] { (void)dtwc::core::distance_sampling_weights(std::vector<double>{ inf, 1.0 }, {}, "gt4"); } },
     { "initialisation.cpp: more clusters than series", "InvalidInput",
       [] {
         dtwc::Problem empty("gt4_empty");
