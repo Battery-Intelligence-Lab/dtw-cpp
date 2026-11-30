@@ -34,21 +34,6 @@ static std::vector<std::vector<double>> make_series_set(int N, int L,
     static_cast<std::size_t>(N), static_cast<std::size_t>(L), base_seed);
 }
 
-static std::vector<std::vector<double>> make_pruning_friendly_series_set(int N, int L)
-{
-  std::vector<std::vector<double>> vecs;
-  vecs.reserve(N);
-  for (int i = 0; i < N; ++i) {
-    const double family_bias = (i % 2 == 0) ? -150.0 : 150.0;
-    std::vector<double> s(static_cast<size_t>(L));
-    for (int k = 0; k < L; ++k) {
-      s[static_cast<size_t>(k)] = family_bias + 0.05 * k + 0.001 * i;
-    }
-    vecs.push_back(std::move(s));
-  }
-  return vecs;
-}
-
 static dtwc::Data make_random_data(int N, int L, unsigned base_seed = 200)
 {
   auto vecs = dtwc::test_support::benchmark_series_set(
@@ -105,7 +90,7 @@ BENCHMARK(BM_cuda_distanceMatrix)
   ->Unit(benchmark::kMillisecond);
 
 // ---------------------------------------------------------------------------
-// BM_cuda_vs_cpu — side-by-side comparison at same problem size
+// BM_cpu_distanceMatrix — CPU baseline at the same problem sizes as BM_cuda_distanceMatrix
 // Args: (N_series, series_length)
 // ---------------------------------------------------------------------------
 static void BM_cpu_distanceMatrix(benchmark::State &state)
@@ -207,41 +192,6 @@ BENCHMARK(BM_cuda_scaling_L)
   ->Arg(1000)
   ->Arg(2000)
   ->Arg(4000)
-  ->Unit(benchmark::kMillisecond);
-
-// ---------------------------------------------------------------------------
-// BM_cuda_structuredDistanceMatrix — same structured data as pruning benchmark,
-// but without LB pruning. This is the fair baseline for the pruning path.
-// Args: (N_series, series_length)
-// ---------------------------------------------------------------------------
-static void BM_cuda_structuredDistanceMatrix(benchmark::State &state)
-{
-  const int N = static_cast<int>(state.range(0));
-  const int L = static_cast<int>(state.range(1));
-  auto series = make_pruning_friendly_series_set(N, L);
-  const int64_t num_pairs = static_cast<int64_t>(N) * (N - 1) / 2;
-
-  dtwc::cuda::CUDADistMatOptions opts;
-  opts.band = 10;
-  opts.verbose = false;
-
-  dtwc::core::DistanceMatrix matrix;
-  (void)dtwc::cuda::compute_distance_matrix_cuda(series, opts, matrix); // warm-up
-
-  for (auto _ : state) {
-    (void)dtwc::cuda::compute_distance_matrix_cuda(series, opts, matrix);
-    matrix.visit([](auto *values) { benchmark::DoNotOptimize(values); });
-  }
-
-  state.SetItemsProcessed(static_cast<int64_t>(state.iterations()) * num_pairs);
-  state.counters["pairs"] = benchmark::Counter(
-      static_cast<double>(num_pairs), benchmark::Counter::kDefaults);
-}
-
-BENCHMARK(BM_cuda_structuredDistanceMatrix)
-  ->Args({50, 500})
-  ->Args({100, 500})
-  ->Args({100, 1000})
   ->Unit(benchmark::kMillisecond);
 
 // ---------------------------------------------------------------------------
