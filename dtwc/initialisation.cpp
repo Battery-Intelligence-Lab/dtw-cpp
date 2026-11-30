@@ -69,7 +69,6 @@ void Kmeanspp(Problem &prob, std::uint64_t seed)
   if (prob.size() == 0 || Nc > prob.size())
     throw InvalidInput("init::Kmeanspp requires 1 <= number of clusters <= number of series");
 
-  prob.centroids_ind.clear();
   prob.fill_distance_matrix(); // the seeding below only reads it
 
   std::mt19937_64 rng(seed);
