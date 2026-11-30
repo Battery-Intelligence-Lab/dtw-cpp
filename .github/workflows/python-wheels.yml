@@ -131,7 +131,7 @@ jobs:
           # hash-suffixed names and points the extension at those names, so no other copy in
           # the process can stand in for them and the test step loads the bundled ones.
           # Pinned with its one dependency; to bump, take both versions from PyPI.
-          CIBW_BEFORE_BUILD_WINDOWS: pip install delvewheel==1.13.1 pefile==2024.8.26
+          CIBW_BEFORE_BUILD_WINDOWS: pip install delvewheel==1.13.3 pefile==2024.8.26
           CIBW_REPAIR_WHEEL_COMMAND_WINDOWS: delvewheel repair --add-path %DTWC_LLVM%/bin -w {dest_dir} {wheel}
           CIBW_BUILD_VERBOSITY: 1
 
