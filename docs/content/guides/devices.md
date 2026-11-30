@@ -154,7 +154,7 @@ asked for, once for each buffer. A failed CUDA call raises a device error naming
 file, line and call (`CUDA error at <file>:<line> (<call>): <CUDA's message>`).
 A verbose run prints `CUDA DTW: <pairs> pairs [FP32|FP64] in <ms>ms on <device>` after
 a fill, and after the assignment `CUDA DTW: <pairs> pairs (<n> series x <m> medoids)
-[FP64] in <ms>ms on <device>, in blocks of <b> series`; the time is the CUDA events'
+[FP32|FP64] in <ms>ms on <device>, in blocks of <b> series`; the time is the CUDA events'
 from the first upload (the fill's series, the assignment's medoids) to the last
 download.
 
@@ -262,9 +262,9 @@ Copy `scripts/slurm/env.example` to `.env` in the directory you run Python from 
 set `DTWC_REPO_ROOT` to the directory that holds it):
 
 ```dotenv
-SLURM_HOST=arc-login.arc.ox.ac.uk
+SLURM_HOST=htc-login.arc.ox.ac.uk
 SLURM_USER=abcd1234
-SLURM_REMOTE_BASE=/data/coml-battery/dtwc-runs
+SLURM_REMOTE_BASE=/data/your-project/your_username/dtw-cpp
 ```
 
 Passwordless `ssh $SLURM_USER@$SLURM_HOST` must succeed. Python owns the beta
@@ -305,6 +305,8 @@ print(gpu)       # available, backend, device_name, validated, pass, reason, hyb
 ```
 
 ```cpp
+#include <test_api.hpp>
+
 const auto parallel = dtwc::test::parallelisation();
 const auto gpu = dtwc::test::gpu();
 ```
