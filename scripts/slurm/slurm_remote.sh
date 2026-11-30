@@ -241,13 +241,14 @@ source scripts/slurm/build-arc.sh "${DTWC_BUILD_PROFILE}"
 _submit_job() {
     local SLURM_FILE="$1"
     local LABEL="$2"
-    local BIN="${REMOTE}/src/build-$3/bin/dtwc_cl"
+    local BUILD="$3"
+    local BIN="${REMOTE}/src/build-${BUILD}/bin/dtwc_cl"
     shift 3
 
     banner "Submitting ${LABEL}"
 
     remote_argv test -x "${BIN}" || {
-        echo "  ERROR: no dtwc_cl at ${BIN} (or ssh failed). Build it first: bash scripts/slurm/slurm_remote.sh build" >&2
+        echo "  ERROR: no dtwc_cl at ${BIN} (or ssh failed). Build it first: bash scripts/slurm/slurm_remote.sh build ${BUILD}" >&2
         exit 1
     }
     echo "  Binary: ${BIN}"
