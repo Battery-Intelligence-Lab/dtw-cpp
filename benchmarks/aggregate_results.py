@@ -32,6 +32,8 @@ Output schema (ucr_benchmark_results.json):
 }
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import sys

@@ -18,6 +18,8 @@ Results saved to benchmarks/results/cross_library_YYYYMMDD_HHMMSS.json
 Plot saved to benchmarks/plots/cross_library.png
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import signal
