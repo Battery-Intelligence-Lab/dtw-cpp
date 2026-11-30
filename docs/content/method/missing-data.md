@@ -35,7 +35,8 @@ $$\text{cost}(a, b) = \begin{cases} 0 & \text{if } a \text{ or } b \text{ is NaN
 ### C++ API
 
 ```cpp
-#include <warping_missing.hpp>
+#include <cmath>
+#include <distance.hpp>
 
 std::vector<double> x = {1.0, NAN, 3.0, 4.0};
 std::vector<double> y = {1.0, 2.0, 3.0, 4.0};
@@ -83,7 +84,8 @@ $$C(i,j) = \begin{cases} C(i-1,j-1) & \text{if } x[i] \text{ or } y[j] \text{ is
 ### C++ API
 
 ```cpp
-#include <warping_missing_arow.hpp>
+#include <cmath>
+#include <distance.hpp>
 
 std::vector<double> x = {1.0, NAN, NAN, 4.0, 5.0};
 std::vector<double> y = {1.0, 2.0, 3.0, 4.0, 5.0};
