@@ -50,10 +50,14 @@ def load_benchmarks(json_path):
 
 
 def parse_benchmark_name(name):
-    """Parse 'BM_dtwFull/1000' or 'BM_dtwBanded/4000/50' into (suite, args)."""
+    """Parse 'BM_dtwFull/1000' or 'BM_dtwBanded/4000/50' into (suite, args).
+
+    Name parts that are not integers ('iterations:3', 'real_time', 'N:9000')
+    are not arguments and are skipped.
+    """
     parts = name.split("/")
     suite = parts[0]
-    args = [int(x) for x in parts[1:]] if len(parts) > 1 else []
+    args = [int(x) for x in parts[1:] if x.lstrip("-").isdigit()]
     return suite, args
 
 
