@@ -573,14 +573,19 @@ end
 
 function test_checkpoint_options_round_trip(testCase)
     prob = dtwc.Problem('ckpt_roundtrip');
-    opts = dtwc.CheckpointOptions('directory', tempname, ...
-                                  'save_interval', 7, 'enabled', true);
+    opts = dtwc.CheckpointOptions('Directory', tempname, ...
+                                  'SaveInterval', 7, 'Enabled', true);
     prob.set_checkpoint(opts);
     verifyEqual(testCase, prob.get_checkpoint(), opts);
 
     defaults = dtwc.CheckpointOptions();
     prob.set_checkpoint(defaults);
     verifyEqual(testCase, prob.get_checkpoint(), defaults);
+end
+
+function test_checkpoint_options_snake_case_keys_are_rejected(testCase)
+    err = capture_error(@() dtwc.CheckpointOptions('save_interval', 7));
+    verifyNotEmpty(testCase, err.message, 'the snake_case key must no longer be accepted');
 end
 
 function test_checkpoint_mid_fill_publishes_and_resumes(testCase)
@@ -593,7 +598,7 @@ function test_checkpoint_mid_fill_publishes_and_resumes(testCase)
 
     prob = problem_with(X, 'ckpt_midfill');
     prob.set_checkpoint(dtwc.CheckpointOptions( ...
-        'directory', ckdir, 'save_interval', 1, 'enabled', true));
+        'Directory', ckdir, 'SaveInterval', 1, 'Enabled', true));
     prob.fill_distance_matrix();
 
     files = dir(ckdir);
@@ -613,7 +618,7 @@ function test_checkpoint_invalid_settings_surface_cpp_messages(testCase)
 
     zero_interval = problem_with(X, 'ckpt_zero');
     zero_interval.set_checkpoint(dtwc.CheckpointOptions( ...
-        'directory', tempname, 'save_interval', 0, 'enabled', true));
+        'Directory', tempname, 'SaveInterval', 0, 'Enabled', true));
     err = capture_error(@() zero_interval.fill_distance_matrix());
     verifyEqual(testCase, err.identifier, 'dtwc:invalidArgument');
     verifyEqual(testCase, err.message, ['Problem::fill_distance_matrix: ' ...
@@ -622,7 +627,7 @@ function test_checkpoint_invalid_settings_surface_cpp_messages(testCase)
 
     no_dir = problem_with(X, 'ckpt_nodir');
     no_dir.set_checkpoint(dtwc.CheckpointOptions( ...
-        'directory', '', 'save_interval', 1, 'enabled', true));
+        'Directory', '', 'SaveInterval', 1, 'Enabled', true));
     err = capture_error(@() no_dir.fill_distance_matrix());
     verifyEqual(testCase, err.identifier, 'dtwc:invalidArgument');
     verifyEqual(testCase, err.message, ['Problem::fill_distance_matrix: ' ...

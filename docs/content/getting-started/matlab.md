@@ -316,7 +316,8 @@ snake_case in Python and CamelCase in MATLAB's name-value keys and properties.
 % Save/resume a Problem's distance matrix (.dtwm)
 dtwc.save_checkpoint(prob, 'ckpt');
 ok = dtwc.load_checkpoint(prob, 'ckpt');
-opts = dtwc.CheckpointOptions();  % configure save_interval and directory on Problem
+opts = dtwc.CheckpointOptions('Directory', 'ckpt', 'SaveInterval', 100, 'Enabled', true);
+prob.set_checkpoint(opts);      % fill_distance_matrix() then saves mid-fill
 
 % Series transforms
 xn = dtwc.z_normalize(x);
