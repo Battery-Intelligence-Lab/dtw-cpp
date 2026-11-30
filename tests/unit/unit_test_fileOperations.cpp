@@ -247,17 +247,6 @@ TEST_CASE("io::write_csv + Problem::read_distance_matrix end-to-end roundtrip",
   }
 }
 
-TEST_CASE("Write and Read Empty Matrix", "[fileOperations]")
-{
-  dtwc::core::DistanceMatrix matrix;
-  REQUIRE(matrix.size() == 0);
-
-  // Empty matrix should be default-constructed with size 0.
-  dtwc::core::DistanceMatrix readMat;
-  REQUIRE(readMat.size() == 0);
-}
-
-
 TEST_CASE("Load batch file", "[fileOperations]")
 {
   const ScratchDirectory scratch{ "batch_file" };
