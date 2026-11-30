@@ -63,6 +63,20 @@ TEST_CASE("z_normalize of constant series produces all zeros", "[z_normalize]")
     REQUIRE_THAT(x, WithinAbs(0.0, 1e-15));
 }
 
+// The rounding error of sum(x) on a long flat series is no excuse for a non-zero result: exact, not within a tolerance.
+TEST_CASE("z_normalize of a long flat series is exactly zero", "[z_normalize]")
+{
+  std::vector<double> d(100000, 1234.567);
+  dtwc::core::z_normalize(d.data(), d.size());
+  for (const auto x : d)
+    REQUIRE(x == 0.0);
+
+  std::vector<float> f(10000, 0.1f);
+  dtwc::core::z_normalize(f.data(), f.size());
+  for (const auto x : f)
+    REQUIRE(x == 0.0f);
+}
+
 TEST_CASE("z_normalize of single-element series produces zero", "[z_normalize]")
 {
   std::vector<data_t> v{ 42.0 };
@@ -130,6 +144,7 @@ TEST_CASE("z_normalize refuses a series holding NaN or inf", "[z_normalize]")
   const double nan = std::numeric_limits<double>::quiet_NaN();
   const double inf = std::numeric_limits<double>::infinity();
   for (std::vector<data_t> v : { std::vector<data_t>{ 1.0, nan, 3.0 }, std::vector<data_t>{ 1.0, inf, 3.0 },
-                                 std::vector<data_t>{ nan } })
+                                 std::vector<data_t>{ nan }, std::vector<data_t>{ nan, 1.0, 3.0 },
+                                 std::vector<data_t>{ inf, 1.0, 3.0 } })
     CHECK_THROWS_AS(dtwc::core::z_normalize(v.data(), v.size()), dtwc::InvalidInput);
 }

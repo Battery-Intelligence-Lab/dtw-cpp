@@ -6,14 +6,17 @@
  * standard deviation). Series with near-zero standard deviation are set to
  * all zeros to avoid numerical instability.
  *
- * Algorithm: three passes for numerical stability.
- *   Pass 1: compute mean = sum(x) / n
- *   Pass 2: compute stddev = sqrt(sum((x-mean)²) / n)
- *   Pass 3: normalize in place: (x - mean) * inv_stddev
+ * Algorithm: three passes for numerical stability, all on d = x - x0 with x0
+ * the first sample (a shift changes neither the spread nor the result).
+ *   Pass 1: compute mean = sum(d) / n
+ *   Pass 2: compute stddev = sqrt(sum((d-mean)²) / n)
+ *   Pass 3: normalize in place: (d - mean) * inv_stddev
  *
  * Three passes avoid the catastrophic cancellation of König-Huygens
- * (var = E[x²] - mean²) when mean >> stddev, and compute (x - mean) == 0
- * exactly on constant series.
+ * (var = E[x²] - mean²) when mean >> stddev. The shift makes d == 0 on a
+ * constant series, so its mean, deviations and stddev are exactly 0 whatever
+ * the length or value; without it the rounding error of sum(x) would leave a
+ * stddev above the floor and every sample would become the same ±1.
  *
  * @author Volkan Kumtepeli
  * @date 28 Mar 2026
@@ -43,7 +46,10 @@ void z_normalize(T *series, size_t n)
     return;
   }
 
-  // Pass 1: sum(x) → mean
+  // x0 stays a local copy: pass 3 overwrites series[0].
+  const T x0 = series[0];
+
+  // Pass 1: sum(x - x0) → mean of the shifted series
   T sum = 0;
 #if defined(_OPENMP) && !defined(_MSC_VER)
   #pragma omp simd reduction(+:sum)
@@ -51,7 +57,7 @@ void z_normalize(T *series, size_t n)
   // MSVC and sequential builds skip OpenMP simd reductions; the loop auto-vectorizes.
 #endif
   for (size_t i = 0; i < n; ++i)
-    sum += series[i];
+    sum += series[i] - x0;
   const T mean = sum / static_cast<T>(n);
 
   // Pass 2: sum((x - mean)²) → stddev.
@@ -62,7 +68,7 @@ void z_normalize(T *series, size_t n)
   #pragma omp simd reduction(+:sq_sum)
 #endif
   for (size_t i = 0; i < n; ++i) {
-    const T dev = series[i] - mean;
+    const T dev = (series[i] - x0) - mean;
     sq_sum += dev * dev;
   }
   const T stddev = std::sqrt(sq_sum / static_cast<T>(n));
@@ -77,7 +83,7 @@ void z_normalize(T *series, size_t n)
     #pragma omp simd
 #endif
     for (size_t i = 0; i < n; ++i)
-      series[i] = (series[i] - mean) * inv_stddev;
+      series[i] = ((series[i] - x0) - mean) * inv_stddev;
   } else {
 #if defined(_OPENMP)
     #pragma omp simd
