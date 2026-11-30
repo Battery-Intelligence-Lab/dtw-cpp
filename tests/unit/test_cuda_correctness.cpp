@@ -352,9 +352,10 @@ TEST_CASE("CUDA fill matches the host kernel in every automatic kernel range",
 {
   if (!dtwc::cuda::cuda_available()) { SKIP("No CUDA device"); return; }
 
-  const size_t L = GENERATE(size_t{16}, size_t{32}, size_t{128}, size_t{256},
-                            size_t{257}, size_t{512}, size_t{1024},
-                            size_t{1025}, size_t{2048}, size_t{2049});
+  const size_t L = GENERATE(size_t{8}, size_t{16}, size_t{32}, size_t{33}, size_t{64},
+                            size_t{128}, size_t{129}, size_t{256}, size_t{257},
+                            size_t{512}, size_t{1024}, size_t{1025}, size_t{2048},
+                            size_t{2049});
   const bool fp32 = GENERATE(true, false);
   CAPTURE(L, fp32);
 
@@ -377,56 +378,6 @@ TEST_CASE("CUDA fill matches the host kernel in every automatic kernel range",
 // ---------------------------------------------------------------------------
 // Element-wise GPU vs CPU comparison helpers
 // ---------------------------------------------------------------------------
-
-TEST_CASE("test_gpu_matches_cpu_small", "[cuda]")
-{
-  if (!dtwc::cuda::cuda_available()) { SKIP("No CUDA device"); return; }
-
-  constexpr size_t N = 10;
-  constexpr size_t L = 50;
-  auto series = generate_random_series(N, L, /*seed=*/42);
-
-  dtwc::cuda::CUDADistMatOptions opts;
-  opts.precision = dtwc::GpuPrecision::FP64;
-  auto gpu_result = gpu_fill(series, opts);
-  auto cpu_mat    = cpu_distance_matrix(series);
-
-  REQUIRE(gpu_result.n == N);
-  REQUIRE(gpu_result.matrix.size() == N * N);
-
-  for (size_t i = 0; i < N; ++i) {
-    for (size_t j = 0; j < N; ++j) {
-      INFO("i=" << i << " j=" << j);
-      REQUIRE_THAT(gpu_result.matrix[i * N + j],
-                   WithinRel(cpu_mat[i * N + j], 1e-10));
-    }
-  }
-}
-
-TEST_CASE("test_gpu_matches_cpu_medium", "[cuda]")
-{
-  if (!dtwc::cuda::cuda_available()) { SKIP("No CUDA device"); return; }
-
-  constexpr size_t N = 20;
-  constexpr size_t L = 200;
-  auto series = generate_random_series(N, L, /*seed=*/123);
-
-  dtwc::cuda::CUDADistMatOptions opts;
-  opts.precision = dtwc::GpuPrecision::FP64;
-  auto gpu_result = gpu_fill(series, opts);
-  auto cpu_mat    = cpu_distance_matrix(series);
-
-  REQUIRE(gpu_result.n == N);
-  REQUIRE(gpu_result.matrix.size() == N * N);
-
-  for (size_t i = 0; i < N; ++i) {
-    for (size_t j = 0; j < N; ++j) {
-      INFO("i=" << i << " j=" << j);
-      REQUIRE_THAT(gpu_result.matrix[i * N + j],
-                   WithinRel(cpu_mat[i * N + j], 1e-10));
-    }
-  }
-}
 
 TEST_CASE("test_gpu_matches_cpu_large", "[cuda]")
 {
@@ -480,37 +431,6 @@ std::vector<std::vector<double>> generate_random_walks(
 }
 
 } // anonymous namespace
-
-TEST_CASE("test_gpu_long_series_wavefront_full", "[cuda][long]")
-{
-  if (!dtwc::cuda::cuda_available()) { SKIP("No CUDA device"); return; }
-
-  // L = 4096 forces max_L > 2048 (the double-buffer -> 3-buffer routing).
-  // Keep N small: the CPU oracle costs O(N^2 * L^2).
-  constexpr size_t N = 5;
-  constexpr size_t L = 4096;
-  auto series = generate_random_walks(N, L, /*seed=*/20240701);
-
-  dtwc::cuda::CUDADistMatOptions opts;
-  opts.precision = dtwc::GpuPrecision::FP64;
-  auto gpu_result = gpu_fill(series, opts);
-  auto cpu_mat    = cpu_distance_matrix(series);
-
-  REQUIRE(gpu_result.n == N);
-  REQUIRE(gpu_result.matrix.size() == N * N);
-
-  // REGISTERED pass band (recorded before the run): max |GPU - CPU| <= 1e-9
-  // over all pairs (FP64). The unfixed kernel dropped cells and produced
-  // grossly wrong distances, blowing past this band.
-  double max_abs_diff = 0.0;
-  for (size_t i = 0; i < N; ++i)
-    for (size_t j = 0; j < N; ++j)
-      max_abs_diff = std::max(
-          max_abs_diff, std::abs(gpu_result.matrix[i * N + j] - cpu_mat[i * N + j]));
-
-  INFO("max |GPU - CPU| = " << max_abs_diff);
-  CHECK(max_abs_diff <= 1e-9);
-}
 
 TEST_CASE("test_gpu_long_series_wavefront_banded", "[cuda][long][banded]")
 {
@@ -1014,75 +934,6 @@ TEST_CASE("test_gpu_banded_unequal_lengths", "[cuda][banded]")
 // Warp-level kernel tests (short series, L <= 32)
 // ---------------------------------------------------------------------------
 
-TEST_CASE("test_warp_kernel_short_series_L8", "[cuda][warp]")
-{
-  if (!dtwc::cuda::cuda_available()) { SKIP("No CUDA device"); return; }
-
-  constexpr size_t N = 20;
-  constexpr size_t L = 8;
-  auto series = generate_random_series(N, L, /*seed=*/1001);
-
-  dtwc::cuda::CUDADistMatOptions opts;
-  opts.precision = dtwc::GpuPrecision::FP64;
-  auto gpu_result = gpu_fill(series, opts);
-  auto cpu_mat    = cpu_distance_matrix(series);
-
-  REQUIRE(gpu_result.n == N);
-  for (size_t i = 0; i < N; ++i) {
-    for (size_t j = 0; j < N; ++j) {
-      INFO("i=" << i << " j=" << j);
-      REQUIRE_THAT(gpu_result.matrix[i * N + j],
-                   WithinRel(cpu_mat[i * N + j], 1e-10));
-    }
-  }
-}
-
-TEST_CASE("test_warp_kernel_short_series_L16", "[cuda][warp]")
-{
-  if (!dtwc::cuda::cuda_available()) { SKIP("No CUDA device"); return; }
-
-  constexpr size_t N = 15;
-  constexpr size_t L = 16;
-  auto series = generate_random_series(N, L, /*seed=*/2002);
-
-  dtwc::cuda::CUDADistMatOptions opts;
-  opts.precision = dtwc::GpuPrecision::FP64;
-  auto gpu_result = gpu_fill(series, opts);
-  auto cpu_mat    = cpu_distance_matrix(series);
-
-  REQUIRE(gpu_result.n == N);
-  for (size_t i = 0; i < N; ++i) {
-    for (size_t j = 0; j < N; ++j) {
-      INFO("i=" << i << " j=" << j);
-      REQUIRE_THAT(gpu_result.matrix[i * N + j],
-                   WithinRel(cpu_mat[i * N + j], 1e-10));
-    }
-  }
-}
-
-TEST_CASE("test_warp_kernel_short_series_L32", "[cuda][warp]")
-{
-  if (!dtwc::cuda::cuda_available()) { SKIP("No CUDA device"); return; }
-
-  constexpr size_t N = 20;
-  constexpr size_t L = 32;
-  auto series = generate_random_series(N, L, /*seed=*/3003);
-
-  dtwc::cuda::CUDADistMatOptions opts;
-  opts.precision = dtwc::GpuPrecision::FP64;
-  auto gpu_result = gpu_fill(series, opts);
-  auto cpu_mat    = cpu_distance_matrix(series);
-
-  REQUIRE(gpu_result.n == N);
-  for (size_t i = 0; i < N; ++i) {
-    for (size_t j = 0; j < N; ++j) {
-      INFO("i=" << i << " j=" << j);
-      REQUIRE_THAT(gpu_result.matrix[i * N + j],
-                   WithinRel(cpu_mat[i * N + j], 1e-10));
-    }
-  }
-}
-
 TEST_CASE("test_warp_kernel_short_series_L1", "[cuda][warp]")
 {
   // Edge case: single-element series through the warp kernel
@@ -1514,125 +1365,6 @@ TEST_CASE("GPU length-1 series", "[cuda]")
 // ---------------------------------------------------------------------------
 // Register-tiled kernel tests (medium series, 32 < L <= 256)
 // ---------------------------------------------------------------------------
-
-TEST_CASE("test_regtile_kernel_L33", "[cuda][regtile]")
-{
-  // Just above warp kernel threshold — exercises TILE_W=4 with minimal columns
-  if (!dtwc::cuda::cuda_available()) { SKIP("No CUDA device"); return; }
-
-  constexpr size_t N = 10;
-  constexpr size_t L = 33;
-  auto series = generate_random_series(N, L, /*seed=*/10001);
-
-  dtwc::cuda::CUDADistMatOptions opts;
-  opts.precision = dtwc::GpuPrecision::FP64;
-  auto gpu_result = gpu_fill(series, opts);
-  auto cpu_mat    = cpu_distance_matrix(series);
-
-  REQUIRE(gpu_result.n == N);
-  for (size_t i = 0; i < N; ++i) {
-    for (size_t j = 0; j < N; ++j) {
-      INFO("i=" << i << " j=" << j);
-      REQUIRE_THAT(gpu_result.matrix[i * N + j],
-                   WithinRel(cpu_mat[i * N + j], 1e-10));
-    }
-  }
-}
-
-TEST_CASE("test_regtile_kernel_L64", "[cuda][regtile]")
-{
-  if (!dtwc::cuda::cuda_available()) { SKIP("No CUDA device"); return; }
-
-  constexpr size_t N = 12;
-  constexpr size_t L = 64;
-  auto series = generate_random_series(N, L, /*seed=*/10002);
-
-  dtwc::cuda::CUDADistMatOptions opts;
-  opts.precision = dtwc::GpuPrecision::FP64;
-  auto gpu_result = gpu_fill(series, opts);
-  auto cpu_mat    = cpu_distance_matrix(series);
-
-  REQUIRE(gpu_result.n == N);
-  for (size_t i = 0; i < N; ++i) {
-    for (size_t j = 0; j < N; ++j) {
-      INFO("i=" << i << " j=" << j);
-      REQUIRE_THAT(gpu_result.matrix[i * N + j],
-                   WithinRel(cpu_mat[i * N + j], 1e-10));
-    }
-  }
-}
-
-TEST_CASE("test_regtile_kernel_L128", "[cuda][regtile]")
-{
-  // Boundary: exactly at TILE_W=4 maximum (32*4=128)
-  if (!dtwc::cuda::cuda_available()) { SKIP("No CUDA device"); return; }
-
-  constexpr size_t N = 10;
-  constexpr size_t L = 128;
-  auto series = generate_random_series(N, L, /*seed=*/10003);
-
-  dtwc::cuda::CUDADistMatOptions opts;
-  opts.precision = dtwc::GpuPrecision::FP64;
-  auto gpu_result = gpu_fill(series, opts);
-  auto cpu_mat    = cpu_distance_matrix(series);
-
-  REQUIRE(gpu_result.n == N);
-  for (size_t i = 0; i < N; ++i) {
-    for (size_t j = 0; j < N; ++j) {
-      INFO("i=" << i << " j=" << j);
-      REQUIRE_THAT(gpu_result.matrix[i * N + j],
-                   WithinRel(cpu_mat[i * N + j], 1e-10));
-    }
-  }
-}
-
-TEST_CASE("test_regtile_kernel_L129", "[cuda][regtile]")
-{
-  // Just above TILE_W=4 — exercises TILE_W=8
-  if (!dtwc::cuda::cuda_available()) { SKIP("No CUDA device"); return; }
-
-  constexpr size_t N = 8;
-  constexpr size_t L = 129;
-  auto series = generate_random_series(N, L, /*seed=*/10004);
-
-  dtwc::cuda::CUDADistMatOptions opts;
-  opts.precision = dtwc::GpuPrecision::FP64;
-  auto gpu_result = gpu_fill(series, opts);
-  auto cpu_mat    = cpu_distance_matrix(series);
-
-  REQUIRE(gpu_result.n == N);
-  for (size_t i = 0; i < N; ++i) {
-    for (size_t j = 0; j < N; ++j) {
-      INFO("i=" << i << " j=" << j);
-      REQUIRE_THAT(gpu_result.matrix[i * N + j],
-                   WithinRel(cpu_mat[i * N + j], 1e-10));
-    }
-  }
-}
-
-TEST_CASE("test_regtile_kernel_L256", "[cuda][regtile]")
-{
-  // Boundary: exactly at TILE_W=8 maximum (32*8=256)
-  if (!dtwc::cuda::cuda_available()) { SKIP("No CUDA device"); return; }
-
-  constexpr size_t N = 8;
-  constexpr size_t L = 256;
-  auto series = generate_random_series(N, L, /*seed=*/10005);
-
-  dtwc::cuda::CUDADistMatOptions opts;
-  opts.precision = dtwc::GpuPrecision::FP64;
-  auto gpu_result = gpu_fill(series, opts);
-  auto cpu_mat    = cpu_distance_matrix(series);
-
-  REQUIRE(gpu_result.n == N);
-  for (size_t i = 0; i < N; ++i) {
-    for (size_t j = 0; j < N; ++j) {
-      INFO("i=" << i << " j=" << j);
-      REQUIRE_THAT(gpu_result.matrix[i * N + j],
-                   WithinRel(cpu_mat[i * N + j], 1e-10));
-    }
-  }
-}
 
 TEST_CASE("test_regtile_kernel_variable_lengths", "[cuda][regtile]")
 {
