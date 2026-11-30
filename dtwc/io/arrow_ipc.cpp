@@ -1671,15 +1671,10 @@ int IpcFile::row_groups_per_batch(std::size_t ram_budget, bool f32) const
     throw InvalidInput("io::IpcFile: --ram-limit leaves " + std::to_string(ram_budget) + " bytes for record batches, "
                        "but one record batch holds " + std::to_string(largest) + " bytes once read; rewrite the file "
                        "in smaller record batches or raise the limit");
-  if (largest == 0) return num_row_groups();
   // `count` record batches are read by min(count, threads) threads, each but the first (decode_bytes holds its scratch)
   // holding a reader's scratch beside its batch.
   const std::size_t scratch = state_->reader, threads = thread_count();
-  constexpr std::size_t max_sz = std::numeric_limits<std::size_t>::max();
-  // Rewrite (ram_budget + scratch) / (largest + scratch) as 1 + (ram_budget - largest) / (largest + scratch)
-  // after verifying largest <= ram_budget, avoiding unsigned overflow when largest + scratch wraps.
-  std::size_t count =
-    1 + (scratch > max_sz - largest ? std::size_t{ 0 } : (ram_budget - largest) / (largest + scratch));
+  std::size_t count = 1 + (ram_budget - largest) / (largest + scratch); // (ram_budget + scratch) / (largest + scratch)
   if (count >= threads) count = (ram_budget - (threads - 1) * scratch) / largest;
   return static_cast<int>(std::max<std::size_t>(1, std::min<std::size_t>(num_row_groups(), count)));
 }
