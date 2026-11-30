@@ -199,6 +199,10 @@ TEST_CASE("DataLoader extension matching is case-insensitive and keeps an "
   CHECK(DataLoader{}.path("a.TSV").delimiter() == '\t');
   CHECK(DataLoader{}.path("a.Csv").delimiter() == ',');
   CHECK(DataLoader{}.path("a.TXT").delimiter() == '\t');
+  CHECK(DataLoader{}.path("a.dat").delimiter() == ',');
+
+  DataLoader reused("a.tsv"); // an unknown extension leaves no tab from the old path
+  CHECK(reused.path("b.dat").delimiter() == ',');
 
   DataLoader explicit_delim;
   explicit_delim.delimiter('|').path("a.csv");

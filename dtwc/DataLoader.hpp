@@ -93,10 +93,7 @@ public:
     // UTF-8: path::string() converts to the Windows ANSI code page and throws for an extension it cannot map.
     const auto ext =
       text_io_detail::lower_ascii(path_to_utf8(data_path_.extension()));
-    if (ext == ".csv")
-      delim = ',';
-    else if (ext == ".tsv" || ext == ".txt")
-      delim = '\t';
+    delim = (ext == ".tsv" || ext == ".txt") ? '\t' : ',';
     return *this;
   }
 
