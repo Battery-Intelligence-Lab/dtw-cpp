@@ -559,7 +559,7 @@ core::ClusteringResult one_batch_pam(Problem &prob,
             packed_block(prep_oob.views[u], panel_view, std::span<double>(oob_table.data() + u * W, W));
 
           for (std::size_t w = 0; w < count; ++w)
-            assign_from_oob(i0 + w, [&oob_table, w, W](std::size_t oob_idx) { return oob_table[oob_idx * W + w]; });
+            assign_from_oob(i0 + w, [&, w](std::size_t oob_idx) { return oob_table[oob_idx * W + w]; });
         };
         run_openmp(assign_block, n_blocks, n > 64);
       }
