@@ -20,7 +20,7 @@ but release archives do not ship it because it omits case-sensitive/header-only 
 | Apache Arrow nanoarrow, its IPC extension and flatcc | 0.8.0 | Apache-2.0 (four flatcc headers MIT or BSD-3-Clause) | yes — vendored, compiled in | yes (wheel & sdist) |
 | lz4 (its library, `lib/`, including `xxhash.c`) | 1.11.1 | BSD-2-Clause | yes — compiled in | yes (wheel) |
 | Zstandard (its decoder, including `xxhash.c`) | 1.6.0 | BSD-3-Clause | yes — compiled in | yes (wheel) |
-| fast_float | 8.3.3 | Apache-2.0 **OR** MIT **OR** BSL-1.0 | yes — vendored, compiled in | yes (wheel & sdist) |
+| fast_float | 8.4.0 | Apache-2.0 **OR** MIT **OR** BSL-1.0 | yes — vendored, compiled in | yes (wheel & sdist) |
 | HiGHS (incl. vendored `pdqsort` under zlib) | 1.16.0 | MIT (`pdqsort`: zlib) | CLI: `lib/libhighs.*` (Unix shared / Win static); MEX: static | no — the wheel links no HiGHS; `method="mip"` solves with highspy, a dependency of dtwcpp that the wheel does not contain |
 | CLI11 | 2.7.2 | BSD-3-Clause | yes — headers compiled in | yes (wheel — module links `dtwc::run`) |
 | fkYAML | 0.5.0 | MIT | CLI: yes when `DTWC_ENABLE_YAML=ON` (default); MEX CI: `OFF` | no — the wheels are built with `DTWC_ENABLE_YAML=OFF` |
@@ -233,11 +233,11 @@ Two test files of the Apache Arrow project's `arrow-testing` repository, at comm
 (SHA-256 `7aab19247177ea959506d7b192e8e21235f082267c72f394bb788c615ce03f54`). The repository's Apache License 2.0
 text is beside them, as `LICENSE.txt`; the repository has no NOTICE file.
 
-## fast_float 8.3.3 — Apache-2.0 OR MIT OR BSL-1.0
+## fast_float 8.4.0 — Apache-2.0 OR MIT OR BSL-1.0
 
-The single-header release `fast_float.h` of fast_float 8.3.3 (tag commit
-`048df798cab53c26c9ab1a7c15585ecf6fd5ef9c`, SHA-256
-`9294ea363bbe6c43a026e0741f05c65e4fc02f3d582b70d6e2787c89edd6f966`) is vendored at
+The single-header release `fast_float.h` of fast_float 8.4.0 (tag commit
+`517e6b8e008341fc4ebf80cc709d8b51610a888e`, SHA-256
+`0be4b15abbd60476b602aacc6d1c04ed857b03f6a0867adf5962a4079c60c449`, release asset with LF line ends) is vendored at
 `dtwc/extern/fast_float/` and compiled unconditionally into `dtwc++`, through
 `dtwc/io/parse_number.cpp` only. Copyright (c) 2021 The fast_float authors. It is offered under
 your choice of three licences; DTWC++ elects the **Boost Software License 1.0**, whose text is
