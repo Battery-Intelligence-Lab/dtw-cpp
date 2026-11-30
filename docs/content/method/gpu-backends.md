@@ -45,7 +45,7 @@ raises `DeviceError` naming the setting and its value:
 | CUDA: precision Auto, FP32 or FP64; any device index | honoured |
 | a band narrower than the longest-minus-shortest series length (every device) | `InvalidInput` naming both series and the smallest feasible band |
 
-`Problem::dtw_function()` remains CPU-only. When `Problem::cluster()`, `tadpole()`, or `one_batch_pam()` is called on a `Problem` configured for `Device::GPU` (or for `Device::CPU_GPU` with a CPU-only clustering method such as OneBatchPAM or TADPole), `DeviceScope` refuses the request with `DeviceError` unless `fallback = true` is set, in which case it falls back to the CPU and logs one notice on `stderr`.
+`Problem::dtw_function()` remains CPU-only. `Problem::tadpole()`, `one_batch_pam()`, or `Problem::cluster()` with a method that has no GPU path (OneBatchPAM, TADPole), on a `Problem` set to `Device::GPU` or `Device::CPU_GPU`, is refused by `DeviceScope` with `DeviceError` unless `fallback = true` is set, in which case it falls back to the CPU and logs one notice on `stderr`.
 
 FastCLARA's assignment runs on the GPU with CUDA: `cuda::compute_medoid_argmin_cuda`
 deduplicates unique medoids across all subsamples, computes unique medoid distances on
