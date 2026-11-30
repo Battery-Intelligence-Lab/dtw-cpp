@@ -147,7 +147,7 @@ Once the binary medoid indicators $y_i = x_{ii} \in \{0, 1\}$ are fixed, the rem
 ### Warm Start, Scaling, Shortcuts, and HiGHS Configuration
 
 - **Trivial shortcuts:** $k = 1$ dispatches directly to `fast_pam_solve` with zero swaps; $k = N$ opens every point at cost 0; a warm start with zero objective decodes immediately without invoking the solver.
-- **MIP warm start & scaling:** By default, FastPAM runs first and supplies an initial solution (`--no-warm-start` disables it). Objective costs are divided by `scaling_factor = min(max_distance / 2, pam_cost)` when a positive-cost warm start is used (else `max_distance / 2`, or `1.0` if `max_distance == 0`).
+- **MIP warm start & scaling:** FastPAM always runs first, and its cost sets the objective scale: costs are divided by `scaling_factor = min(max_distance / 2, pam_cost)` (`max_distance / 2` when `pam_cost == 0`, or `1.0` if `max_distance == 0`). By default its clustering is also the solver's initial solution; `--no-warm-start` withholds that start and leaves the scale as it is.
 - **HiGHS 1.16 serial settings:** DTWC++ sets `mip_rel_gap = mip_gap`, `mip_abs_gap = 0.0`, `parallel = "off"`, and `threads = 1` (resetting the global HiGHS thread scheduler around `run()`) so equal-cost medoid ties are deterministic across machines and root solves avoid multi-thread contention.
 - **Model size limit:** Because CSC indices use 32-bit `int` (roughly $3N^2$ nonzeros), instances exceeding `INT_MAX` nonzeros ($N \approx 26{,}750$) raise `SolverError` and direct callers to `LRCore`.
 
