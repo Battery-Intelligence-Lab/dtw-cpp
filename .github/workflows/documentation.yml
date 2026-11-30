@@ -91,15 +91,15 @@ jobs:
 
       # --- C++ build, test, and coverage report ---
       - name: Install compiler and dependencies
-        run: sudo apt-get update && sudo apt-get install -y gcc-13 g++-13 lcov
+        run: sudo apt-get update && sudo apt-get install -y clang-18 libomp-18-dev llvm-18 lcov
 
       - name: CMake configure
         run: >-
           cmake -B build_dir
           -DCMAKE_BUILD_TYPE=RelWithDebInfo
           -DDTWC_ENABLE_IPO=OFF
-          -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O1 -g"
-          -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O1 -g"
+          -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O2 -g"
+          -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O2 -g"
           -DDTWC_ENABLE_COVERAGE:BOOL=TRUE
           -DDTWC_BUILD_TESTING=ON
           -DDTWC_BUILD_EXAMPLES=ON
@@ -108,8 +108,8 @@ jobs:
           -DDTWC_ENABLE_LLFIO=OFF
           -DDTWC_ENABLE_CPUINFO=OFF
         env:
-          CC: gcc-13
-          CXX: g++-13
+          CC: clang-18
+          CXX: clang++-18
 
       - name: CMake build
         run: cmake --build build_dir --parallel 2
@@ -117,6 +117,8 @@ jobs:
       - name: Run tests
         run: ctest -j2 -C RelWithDebInfo --output-on-failure
         working-directory: build_dir
+        env:
+          OMP_NUM_THREADS: 2
 
       - name: Execute documented C++ quickstart verbatim
         run: ./build_dir/bin/example_quickstart tests/conformance/data/conformance_series.csv
@@ -127,7 +129,9 @@ jobs:
       # Generate the lcov trace file (also consumed by genhtml below).
       - name: Generate coverage info
         run: |
-          lcov --gcov-tool gcov-13 --directory . --capture --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused
+          printf '#!/bin/sh\nexec llvm-cov-18 gcov "$@"\n' > /tmp/llvm-gcov.sh
+          chmod +x /tmp/llvm-gcov.sh
+          lcov --gcov-tool /tmp/llvm-gcov.sh --directory . --capture --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused
           lcov --remove coverage.info '*/tests/*' '*/extern/*' '*/_deps/*' '/usr/*' '*/catch2/*' --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused
           lcov --list coverage.info --ignore-errors inconsistent,mismatch,negative,unused
         working-directory: build_dir
@@ -250,7 +254,7 @@ jobs:
 
       - name: Install compiler and dependencies for sibling coverage
         if: steps.check_hugo.outputs.has_hugo == 'true'
-        run: sudo apt-get update && sudo apt-get install -y gcc-13 g++-13 lcov
+        run: sudo apt-get update && sudo apt-get install -y clang-18 libomp-18-dev llvm-18 lcov
 
       - name: CMake configure (sibling)
         if: steps.check_hugo.outputs.has_hugo == 'true'
@@ -258,8 +262,8 @@ jobs:
           cmake -B build_dir
           -DCMAKE_BUILD_TYPE=RelWithDebInfo
           -DDTWC_ENABLE_IPO=OFF
-          -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O1 -g"
-          -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O1 -g"
+          -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O2 -g"
+          -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O2 -g"
           -DDTWC_ENABLE_COVERAGE:BOOL=TRUE
           -DDTWC_BUILD_TESTING=ON
           -DDTWC_BUILD_EXAMPLES=ON
@@ -268,8 +272,8 @@ jobs:
           -DDTWC_ENABLE_LLFIO=OFF
           -DDTWC_ENABLE_CPUINFO=OFF
         env:
-          CC: gcc-13
-          CXX: g++-13
+          CC: clang-18
+          CXX: clang++-18
 
       - name: CMake build (sibling)
         if: steps.check_hugo.outputs.has_hugo == 'true'
@@ -279,12 +283,16 @@ jobs:
         if: steps.check_hugo.outputs.has_hugo == 'true'
         run: ctest -j2 -C RelWithDebInfo --output-on-failure
         working-directory: build_dir
+        env:
+          OMP_NUM_THREADS: 2
 
       - name: Generate sibling LCOV report
         if: steps.check_hugo.outputs.has_hugo == 'true'
         working-directory: build_dir
         run: |
-          lcov --gcov-tool gcov-13 --directory . --capture --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused
+          printf '#!/bin/sh\nexec llvm-cov-18 gcov "$@"\n' > /tmp/llvm-gcov.sh
+          chmod +x /tmp/llvm-gcov.sh
+          lcov --gcov-tool /tmp/llvm-gcov.sh --directory . --capture --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused
           lcov --remove coverage.info '*/tests/*' '*/extern/*' '*/_deps/*' '/usr/*' '*/catch2/*' --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused
           genhtml coverage.info -o Coverage --ignore-errors inconsistent,mismatch,negative,unused
           mv ./Coverage ../docs/public/Coverage

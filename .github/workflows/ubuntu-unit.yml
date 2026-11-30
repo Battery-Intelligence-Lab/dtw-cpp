@@ -54,6 +54,7 @@ jobs:
           if [ "${{ matrix.sanitizer }}" = "true" ]; then
             cmake .. -DCMAKE_BUILD_TYPE=RelWithDebInfo -DDTWC_ENABLE_IPO=OFF -DDTWC_BUILD_TESTING=ON \
               -DDTWC_ENABLE_SANITIZER_ADDRESS=ON -DDTWC_ENABLE_SANITIZER_UNDEFINED=ON \
+              -DDTWC_ARCH_LEVEL=v3 \
               -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O1 -g -fno-omit-frame-pointer" \
               -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O1 -g -fno-omit-frame-pointer"
           else
