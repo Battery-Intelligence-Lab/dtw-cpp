@@ -44,7 +44,8 @@ namespace mip {
 struct PMedianModel
 {
   int num_col{}, num_row{};
-  std::vector<double> col_cost, col_lower, col_upper, row_lower, row_upper;
+  std::vector<double> col_cost, col_lower, col_upper;
+  std::vector<double> row_lower, row_upper; ///< Row bounds; filled with the CSC arrays below, empty for Gurobi's model.
   std::vector<int> a_start, a_index; ///< The constraint matrix column-wise (CSC).
   std::vector<double> a_value;
   std::vector<int> integrality;

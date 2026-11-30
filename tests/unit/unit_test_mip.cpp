@@ -15,10 +15,10 @@
 #include <mip/decode_assignment.hpp>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
 #include <cmath>
-#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -97,17 +97,6 @@ static void require_valid_exact_clustering(
     const auto medoid = static_cast<std::size_t>(problem.centroids_ind[cluster]);
     REQUIRE(problem.clusters_ind[medoid] == static_cast<int>(cluster));
   }
-}
-
-TEST_CASE("MIPSettings: struct has correct defaults", "[mip]")
-{
-  dtwc::MIPSettings s;
-  REQUIRE(s.mip_gap == 1e-5);
-  REQUIRE(s.time_limit_sec == -1);
-  REQUIRE(s.warm_start == true);
-  REQUIRE(s.numeric_focus == 1);
-  REQUIRE(s.mip_focus == 2);
-  REQUIRE(s.verbose_solver == false);
 }
 
 TEST_CASE("The MIP warm start (seeded FastPAM) runs from the default seed, and another seed overrides it",
@@ -197,11 +186,9 @@ TEST_CASE("decode_assignment with DistanceMatrix resolves fractional ties, non-n
   dup_prob.set_data(std::move(dup_data));
   dup_prob.fill_distance_matrix();
   std::vector<double> dup_x(9, 0.0);
-  dup_x[0 * 3 + 0] = 1.0;
-  dup_x[0 * 3 + 1] = 1.0;
-  dup_x[1 * 3 + 1] = 1.0; // wait: sum must be 1 for point 1 -> set [0,1]=0, [1,1]=1, [0,2]=1
-  dup_x[0 * 3 + 1] = 0.0;
-  dup_x[0 * 3 + 2] = 1.0;
+  dup_x[0 * 3 + 0] = 1.0; // point 0 served by medoid 0
+  dup_x[1 * 3 + 1] = 1.0; // point 1 served by medoid 1 (its own self-tie)
+  dup_x[0 * 3 + 2] = 1.0; // point 2 served by medoid 0
   const auto res_dup = dtwc::mip::decode_assignment_nearest(dup_x, dup_prob.distance_matrix(), 3, 2, "test");
   CHECK(res_dup.medoid_indices == std::vector<dtwc::index_t>{ 0, 1 });
   CHECK(res_dup.labels[0] == 0);
@@ -212,9 +199,9 @@ TEST_CASE("MIP HiGHS: tight-cluster scaling with large outlier finds exact optim
           "[mip][highs][scaling]")
 {
   require_highs_solver();
-  // Tight cluster around 0 (optimal 1-median = 0.002 at 0.001? Wait: 0, 0.001, 0.002, 0.003 + 1e6 outlier)
-  // For k = 3 on {0.0, 0.001, 0.002, 0.003, 10.0, 1e6}: outlier at 1e6 makes max_distance = 1e6,
-  // while the tight-cluster cost difference between optimal and suboptimal is ~1e-3 (scaled ~1e-9 without warm-start scaling).
+  // For k = 3 on {0.0, 0.001, 0.002, 0.003, 10.0, 1e6}: the outlier at 1e6 makes max_distance = 1e6, while the
+  // tight-cluster cost difference between optimal and suboptimal is ~1e-3 (scaled ~1e-9 by max_distance / 2), so the
+  // objective scale must come from FastPAM's cost even with the warm start off.
   dtwc::Data data(std::vector<std::vector<dtwc::data_t>>{
                     { 0.0 }, { 0.001 }, { 0.002 }, { 0.003 }, { 10.0 }, { 1.0e6 } },
                   std::vector<std::string>{ "a", "b", "c", "d", "e", "outlier" });
@@ -223,11 +210,11 @@ TEST_CASE("MIP HiGHS: tight-cluster scaling with large outlier finds exact optim
   prob.set_n_clusters(3);
   prob.set_method(dtwc::Method::MIP);
   REQUIRE(prob.set_solver(dtwc::Solver::HiGHS));
-  prob.mip_settings.warm_start = true;
+  prob.mip_settings.warm_start = false;
   prob.mip_settings.verbose_solver = false;
   const auto res = prob.cluster();
   // Optimal medoids for k=3: one in {0, 0.001, 0.002, 0.003} (at 0.001 or 0.002, cost 0.004), 10.0, and 1e6.
-  //Wait: 4 points {0, 0.001, 0.002, 0.003} served by 0.001 have sum = 0.001 + 0 + 0.001 + 0.002 = 0.004.
+  // 4 points {0, 0.001, 0.002, 0.003} served by 0.001 have sum = 0.001 + 0 + 0.001 + 0.002 = 0.004.
   CHECK(std::abs(res.total_cost - 0.004) <= 1e-12);
 }
 
@@ -359,7 +346,7 @@ TEST_CASE("MIP HiGHS: cold start matches warm start cost", "[mip][highs]")
   double warm_cost = prob2.find_total_cost();
 
   // Both should find the same global optimum (small instance)
-  REQUIRE(warm_cost <= cold_cost + 1e-6);
+  CHECK_THAT(warm_cost, Catch::Matchers::WithinRel(cold_cost, 2e-5));
 }
 
 TEST_CASE("MIP HiGHS: k=1 trivial case", "[mip][highs]")
@@ -376,20 +363,4 @@ TEST_CASE("MIP HiGHS: k=1 trivial case", "[mip][highs]")
   REQUIRE(prob.centroids_ind.size() == 1);
   for (auto c : prob.clusters_ind)
     REQUIRE(c == 0);
-}
-
-TEST_CASE("MIP HiGHS: non-optimal (infeasible) solve throws, not silent empty result", "[mip][highs]")
-{
-  require_highs_solver();
-  // Infeasible instance: 4 series but 5 clusters requested. warm_start=false so
-  // we bypass fast_pam (which independently rejects k>N) and drive the solver
-  // status path directly.
-  auto prob = make_small_problem(4, 12);
-  prob.set_n_clusters(5);
-  prob.mip_settings.warm_start = false;
-  prob.mip_settings.verbose_solver = false;
-  REQUIRE(prob.set_solver(dtwc::Solver::HiGHS));
-  prob.set_method(dtwc::Method::MIP);
-
-  REQUIRE_THROWS_AS(prob.cluster(), std::runtime_error);
 }

@@ -23,7 +23,6 @@
 #include <iostream>
 #include <limits>
 #include <numeric>
-#include <optional>
 #include <string>
 #include <string_view>
 
@@ -53,6 +52,7 @@ bool mip::detail::try_solve_trivial_pmedian(Problem &prob)
     std::iota(result.medoid_indices.begin(), result.medoid_indices.end(), index_t{ 0 });
     std::iota(result.labels.begin(), result.labels.end(), index_t{ 0 });
     result.converged = true;
+    prob.fill_distance_matrix(); // throws on an infeasible band before anything is published
     prob.set_result(result);
     return true;
   }
@@ -81,13 +81,12 @@ mip::PMedianModel mip::detail::build_p_median_model_impl(Problem &prob, bool bui
   const double max_distance = prob.max_distance();
   double scaling_factor = max_distance > 0.0 ? max_distance / 2.0 : 1.0;
 
-  std::optional<core::ClusteringResult> pam;
-  if (prob.mip_settings.warm_start) { // FastPAM's clustering as the MIP start (without mutating prob on failure)
-    pam = fast_pam_solve(prob, k, settings::DEFAULT_MAX_ITER, prob.random_seed());
-    if (pam->total_cost > 0.0) {
-      const double candidate = max_distance > 0.0 ? std::min(max_distance / 2.0, pam->total_cost) : pam->total_cost;
-      if (candidate > 0.0) scaling_factor = candidate;
-    }
+  // FastPAM's cost sets the objective scale (a scale of max_distance / 2 would put the gaps between candidate optima
+  // below the solver's tolerances); its clustering is the MIP start when warm_start is on.
+  const auto pam = fast_pam_solve(prob, k, settings::DEFAULT_MAX_ITER, prob.random_seed());
+  if (pam.total_cost > 0.0) {
+    const double candidate = max_distance > 0.0 ? std::min(max_distance / 2.0, pam.total_cost) : pam.total_cost;
+    if (candidate > 0.0) scaling_factor = candidate;
   }
 
   PMedianModel model;
@@ -104,15 +103,15 @@ mip::PMedianModel mip::detail::build_p_median_model_impl(Problem &prob, bool bui
   for (std::size_t f = 0; f < n; ++f)
     model.integrality[f * (n + 1)] = 1;
 
-  model.row_lower.assign(rows, -std::numeric_limits<double>::infinity());
-  model.row_upper.assign(rows, 0.0);
-  model.row_lower[0] = model.row_upper[0] = static_cast<double>(k);
-  if (n > 0) {
-    std::fill_n(model.row_lower.begin() + 1, n, 1.0);
-    std::fill_n(model.row_upper.begin() + 1, n, 1.0);
-  }
-
   if (build_csc) {
+    model.row_lower.assign(rows, -std::numeric_limits<double>::infinity());
+    model.row_upper.assign(rows, 0.0);
+    model.row_lower[0] = model.row_upper[0] = static_cast<double>(k);
+    if (n > 0) {
+      std::fill_n(model.row_lower.begin() + 1, n, 1.0);
+      std::fill_n(model.row_upper.begin() + 1, n, 1.0);
+    }
+
     // Direct CSC (column-wise) matrix construction: rows sorted ascending per column.
     model.a_start.reserve(n * n + 1);
     model.a_index.reserve(nnz);
@@ -140,12 +139,12 @@ mip::PMedianModel mip::detail::build_p_median_model_impl(Problem &prob, bool bui
     }
   }
 
-  if (pam) {
+  if (prob.mip_settings.warm_start) {
     model.start.assign(n * n, 0.0);
-    for (const auto med : pam->medoid_indices)
+    for (const auto med : pam.medoid_indices)
       model.start[static_cast<std::size_t>(med) * (n + 1)] = 1.0;
     for (std::size_t p = 0; p < n; ++p)
-      model.start[static_cast<std::size_t>(pam->medoid_indices[static_cast<std::size_t>(pam->labels[p])]) * n + p] = 1.0;
+      model.start[static_cast<std::size_t>(pam.medoid_indices[static_cast<std::size_t>(pam.labels[p])]) * n + p] = 1.0;
   }
   return model;
 }
@@ -242,7 +241,7 @@ void MIP_clustering_byHiGHS(Problem &prob)
     ~ThreadScheduler() { Highs::resetThreadScheduler(true); }
   } const scheduler;
   return_status = highs.run();
-  if (return_status != HighsStatus::kOk)
+  if (return_status == HighsStatus::kError) // kWarning is a stop on a limit: the model status below says which
     throw SolverError("HiGHS failed to solve the MIP (run returned status "
                       + std::to_string(static_cast<int>(return_status)) + ").");
 

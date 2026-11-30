@@ -41,8 +41,11 @@ void MIP_clustering_byGurobi(Problem &prob)
     auto pmedian = mip::detail::build_p_median_model_impl(prob, false);
     if (mip::detail::try_accept_zero_cost_start(prob, pmedian, "Gurobi")) return;
 
-    GRBEnv env = GRBEnv();
-    GRBModel model = GRBModel(env);
+    // Output off before the environment starts, or the licence banner and "Set parameter" lines are printed.
+    GRBEnv env(true);
+    if (!prob.mip_settings.verbose_solver) env.set(GRB_IntParam_OutputFlag, 0);
+    env.start();
+    GRBModel model(env);
 
     const int num_col = pmedian.num_col;
     std::vector<char> vtype(static_cast<std::size_t>(num_col), GRB_CONTINUOUS);
@@ -59,7 +62,7 @@ void MIP_clustering_byGurobi(Problem &prob)
       GRBLinExpr lhs = 0;
       for (std::size_t f = 0; f < n_uz; ++f)
         lhs += w[f * (n_uz + 1)];
-      model.addConstr(lhs, GRB_EQUAL, pmedian.row_upper[0]);
+      model.addConstr(lhs, GRB_EQUAL, static_cast<double>(Nc));
     }
     // Rows 1..N: Σ_f x[f, p] = 1 for each point p.
     for (std::size_t p = 0; p < n_uz; ++p) {
@@ -81,8 +84,6 @@ void MIP_clustering_byGurobi(Problem &prob)
     model.set(GRB_DoubleParam_MIPGap, prob.mip_settings.mip_gap);
     if (prob.mip_settings.time_limit_sec > 0)
       model.set(GRB_DoubleParam_TimeLimit, static_cast<double>(prob.mip_settings.time_limit_sec));
-    if (!prob.mip_settings.verbose_solver)
-      model.set(GRB_IntParam_OutputFlag, 0);
 
     // Warm start: FastPAM's clustering, which the model carries when MIPSettings::warm_start is set
     if (!pmedian.start.empty())

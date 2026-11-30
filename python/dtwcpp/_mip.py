@@ -55,6 +55,7 @@ def cluster(prob):
         res.medoid_indices = list(range(n))
         res.labels = list(range(n))
         res.converged = True
+        prob.fill_distance_matrix()  # throws on an infeasible band before anything is published
         prob.set_result(res)
         res.total_cost = prob.find_total_cost()
         return res
@@ -85,6 +86,8 @@ def cluster(prob):
         start.value_valid = True
         if highs.setSolution(start) == highspy.HighsStatus.kError:
             raise SolverError("highspy rejected the warm-start solution (setSolution returned an error).")
+        del start
+    del model  # HiGHS holds its own copy now: the model's N^2-sized arrays go before the solve
 
     # HiGHS keeps one scheduler per calling thread and refuses a run whose thread
     # count differs from it: the run starts from none and leaves none.
@@ -93,7 +96,7 @@ def cluster(prob):
         status = highs.run()
     finally:
         highspy.Highs.resetGlobalScheduler(True)
-    if status != highspy.HighsStatus.kOk:
+    if status == highspy.HighsStatus.kError:  # kWarning is a stop on a limit: the model status below says which
         raise SolverError(f"highspy failed to solve the MIP (run returned {status}).")
     model_status = highs.getModelStatus()
     if model_status != highspy.HighsModelStatus.kOptimal:
