@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <limits>
 #include <numeric>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -285,6 +286,31 @@ TEST_CASE("barycenter k-means separates two waveform groups",
                       [&](index_t label) { return label == result.labels[8]; }));
   REQUIRE(result.labels[0] != result.labels[8]);
   REQUIRE(result.total_cost >= 0.0);
+}
+
+TEST_CASE("barycenter k-means never reports convergence with an empty cluster",
+          "[barycenter][kmeans][convergence][empty-cluster]")
+{
+  // Centres of length 3 attract few series: the empty-cluster repair does not always win
+  // a member back, and the labels then repeat. That must end at max_iter, unconverged.
+  constexpr int n = 18, k = 7, length = 20;
+  std::vector<std::vector<data_t>> values(n, std::vector<data_t>(length));
+  for (int i = 0; i < n; ++i)
+    for (int t = 0; t < length; ++t)
+      values[i][t] = (0.5 + 0.13 * i) * std::sin(6.283185307179586 * (1 + i % 3) * t / length + 0.7 * i);
+  auto problem = make_problem(std::move(values));
+
+  for (std::uint64_t seed = 0; seed < 20; ++seed) {
+    CAPTURE(seed);
+    algorithms::BarycenterClusteringOptions options;
+    options.n_clusters = k;
+    options.target_length = 3;
+    options.barycenter.method = algorithms::BarycenterMethod::DBA;
+    options.barycenter.random_seed = seed;
+    const auto result = algorithms::barycenter_kmeans(problem, options);
+    const std::set<index_t> used(result.labels.begin(), result.labels.end());
+    if (result.converged) REQUIRE(used.size() == static_cast<std::size_t>(k));
+  }
 }
 
 TEST_CASE("barycenter k-means updates its center before testing convergence",

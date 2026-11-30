@@ -897,7 +897,15 @@ BarycenterClusteringResult barycenter_kmeans(
   for (int iteration = 0; iteration < options.max_iter; ++iteration) {
     std::vector<double> point_costs;
     const double cost = assign(data, centers, result.labels, &point_costs);
-    if (iteration > 0
+    std::vector<std::vector<SeriesView>> members(
+      static_cast<std::size_t>(options.n_clusters));
+    for (std::size_t i = 0; i < n; ++i)
+      members[static_cast<std::size_t>(result.labels[i])].push_back(data[i]);
+    // A run that leaves a cluster empty has not converged to k clusters: the repair
+    // below may not win a member back, so it ends at max_iter with converged = false.
+    const bool all_populated = std::none_of(
+      members.begin(), members.end(), [](const auto& m) { return m.empty(); });
+    if (iteration > 0 && all_populated
         && (result.labels == previous_labels
             || std::abs(previous_cost - cost)
                  <= options.barycenter.tolerance * std::max(1.0, previous_cost))) {
@@ -908,11 +916,6 @@ BarycenterClusteringResult barycenter_kmeans(
     }
     previous_labels = result.labels;
     previous_cost = cost;
-
-    std::vector<std::vector<SeriesView>> members(
-      static_cast<std::size_t>(options.n_clusters));
-    for (std::size_t i = 0; i < n; ++i)
-      members[static_cast<std::size_t>(result.labels[i])].push_back(data[i]);
 
     // Empty-cluster repair is order-sensitive because each selected farthest
     // point is removed from consideration. Preserve the original cluster order

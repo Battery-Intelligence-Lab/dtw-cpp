@@ -35,7 +35,9 @@ struct BarycenterOptions {
   /// Initial SSG/soft-DTW step; SSG caps it at the selected path's inverse
   /// Lipschitz constant.
   double learning_rate = 0.2;
-  double learning_rate_decay = 0.01;               ///< Per-iteration step-size decay factor.
+  /// SSG: the step of update t is learning_rate / (1 + decay * t), one update per series;
+  /// Soft-DTW: the step is divided by (1 + decay) each iteration.
+  double learning_rate_decay = 0.01;
   double gamma = 1.0;                              ///< Soft-DTW smoothing parameter (> 0).
   double tolerance = 1e-6;                         ///< Relative convergence tolerance.
   std::uint64_t random_seed = settings::DEFAULT_RANDOM_SEED; ///< RNG seed for SSG sampling order.
@@ -45,7 +47,9 @@ struct BarycenterOptions {
 struct BarycenterClusteringOptions {
   index_t n_clusters = 3; ///< Number of clusters (k).
   int max_iter = 50;      ///< Lloyd iterations (Lloyd 1982; assign, then update each centre).
-  int target_length = -1; ///< -1 keeps each initial centre's length.
+  /// -1 keeps each initial centre's length. A length far below the series' can leave a
+  /// cluster empty; the run then ends at max_iter with converged = false.
+  int target_length = -1;
   /// Each centre update, as dtw_barycenter() takes it, but at 30 iterations (a
   /// BarycenterOptions assigned whole brings its own 50). Its tolerance also
   /// stops the Lloyd loop, and its random_seed also seeds the k-means++ draw
