@@ -71,6 +71,7 @@ dtwc::Problem make_problem(size_t N, size_t L, unsigned seed)
 
 TEST_CASE("Metal device via Problem::fill_distance_matrix (dense)", "[metal][dispatch]")
 {
+  if (!dtwc::metal::metal_available()) SKIP("Metal unavailable");
   const size_t N = 6;
   const size_t L = 64;
 
@@ -97,6 +98,7 @@ TEST_CASE("Metal device via Problem::fill_distance_matrix (mmap)", "[metal][mmap
 #ifndef DTWC_HAS_MMAP
   SKIP("mmap support not compiled in");
 #else
+  if (!dtwc::metal::metal_available()) SKIP("Metal unavailable");
   const size_t N = 6;
   const size_t L = 64;
 
@@ -133,6 +135,7 @@ TEST_CASE("Metal squared-L2 cache via Problem::fill_distance_matrix", "[metal][m
 #ifndef DTWC_HAS_MMAP
   SKIP("mmap support not compiled in");
 #else
+  if (!dtwc::metal::metal_available()) SKIP("Metal unavailable");
   const dtwc::test_support::ScratchDirectory scratch{ "metal_sql2_mmap" };
   const auto &tmpdir = scratch.path;
 
