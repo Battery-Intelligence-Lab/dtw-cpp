@@ -132,7 +132,7 @@ function test_a_negative_entry_is_refused_and_a_nan_one_computed(testCase)
     catch err
         verifyEqual(testCase, err.identifier, 'dtwc:invalidArgument');
         verifySubstring(testCase, err.message, 'is -1; no distance is negative');
-        verifySubstring(testCase, err.message, 'D(D < 0) = NaN');
+        verifySubstring(testCase, err.message, 'Mark a pair still to compute with NaN.');
     end
     verifyTrue(testCase, prob.is_distance_matrix_filled());  % a refused matrix leaves the old one
     verifyEqual(testCase, prob.distance_matrix(), D_old);

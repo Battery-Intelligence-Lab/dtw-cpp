@@ -1525,6 +1525,45 @@ void Problem::refuse_float32_overflow(size_t r0, size_t r1, bool fp32_compute)
     + std::to_string(distance) + "). Pass gpu_precision=float64 (--gpu-precision fp64) or rescale the series.");
 }
 
+template <typename T>
+void Problem::set_distance_matrix(const T *values, std::size_t n, bool row_major)
+{
+  constexpr std::string_view where = "Problem::set_distance_matrix";
+  if (n != static_cast<std::size_t>(size()))
+    throw InvalidInput(std::string(where) + ": the matrix is " + std::to_string(n) + " x " + std::to_string(n)
+                       + " but the Problem has " + std::to_string(size()) + " series.");
+  // Values written into a mapped matrix would persist in its file under the
+  // Problem's fingerprint, whatever they were computed from.
+  if (distMat.is_mapped())
+    throw InvalidInput(std::string(where) + ": this Problem's distance matrix is memory-mapped "
+                       "(use_mmap_distance_matrix), and a supplied matrix is kept in RAM only; call "
+                       "refresh_distance_matrix() first.");
+  const std::size_t row_step = row_major ? n : 1, col_step = row_major ? 1 : n;
+  const auto at = [=](std::size_t i, std::size_t j) { return static_cast<double>(values[i * row_step + j * col_step]); };
+  for (std::size_t i = 0; i < n; ++i)
+    for (std::size_t j = 0; j < i; ++j) {
+      const double a = at(i, j), b = at(j, i);
+      if (!std::isnan(a) && !std::isnan(b) && a != b)
+        throw InvalidInput(std::string(where) + ": entry (" + std::to_string(i) + ", " + std::to_string(j) + ") is "
+                           + std::to_string(a) + " but (" + std::to_string(j) + ", " + std::to_string(i) + ") is "
+                           + std::to_string(b) + "; a distance matrix is symmetric.");
+    }
+  core::DistanceMatrix mat(n, matrix_dtype_);
+  for (std::size_t i = 0; i < n; ++i)
+    for (std::size_t j = 0; j <= i; ++j) {
+      const double a = at(i, j), b = at(j, i);
+      const double v = !std::isnan(a) ? a : b;
+      if (!std::isnan(v)) // the matrix starts with every pair to compute; a NaN keeps it so
+        mat.set(i, j, v);
+    }
+  const bool complete = mat.all_computed(where, "Mark a pair still to compute with NaN.");
+  writable_distance_matrix() = std::move(mat);
+  if (complete) fill_distance_matrix();
+}
+
+template void Problem::set_distance_matrix<double>(const double *, std::size_t, bool);
+template void Problem::set_distance_matrix<float>(const float *, std::size_t, bool);
+
 /**
  * @brief Fills the distance matrix by computing distances between all pairs of points.
  * @details The CPU runs the parallel exact fill (all variants); set_device(gpu)

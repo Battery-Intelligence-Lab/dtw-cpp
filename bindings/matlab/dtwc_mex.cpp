@@ -1202,58 +1202,13 @@ static void cmd_Problem_set_distance_matrix(int nlhs, mxArray *plhs[], int nrhs,
     require_real<float>(prhs[2], "distance_matrix");
   else
     require_real(prhs[2], "distance_matrix");
-  size_t N = mxGetM(prhs[2]);
+  const size_t N = mxGetM(prhs[2]);
   if (N != mxGetN(prhs[2]))
     throw std::invalid_argument("Distance matrix must be square.");
-  if (N != prob.size())
-    throw std::invalid_argument("Distance matrix size does not match problem size.");
-
-  if (prob.distance_matrix().is_mapped())
-    throw dtwc::InvalidInput(
-      "Problem.set_distance_matrix: this Problem's distance matrix is "
-      "memory-mapped (use_mmap_distance_matrix), and a supplied matrix is "
-      "kept in RAM only; call refresh_distance_matrix() first.");
-  const auto check_sym = [&](const auto *data) {
-    for (size_t i = 0; i < N; ++i) {
-      for (size_t j = 0; j < i; ++j) {
-        const double a = static_cast<double>(data[i + j * N]);
-        const double b = static_cast<double>(data[j + i * N]);
-        if (!std::isnan(a) && !std::isnan(b) && a != b) {
-          throw dtwc::InvalidInput(
-            "Problem.set_distance_matrix: entry (" + std::to_string(i + 1) + ", " + std::to_string(j + 1)
-            + ") is " + std::to_string(a) + " but (" + std::to_string(j + 1) + ", " + std::to_string(i + 1)
-            + ") is " + std::to_string(b) + "; a distance matrix is symmetric.");
-        }
-      }
-    }
-  };
   if (single)
-    check_sym(mxGetSingles(prhs[2]));
+    prob.set_distance_matrix(mxGetSingles(prhs[2]), N, false); // MATLAB arrays are column-major
   else
-    check_sym(mxGetDoubles(prhs[2]));
-
-  // Built apart and refused before it replaces the Problem's matrix: a refusal leaves the old one in place.
-  dtwc::core::DistanceMatrix dm(N, prob.matrix_dtype());
-  const auto copy = [&](const auto *data) {
-    for (size_t i = 0; i < N; ++i) {
-      for (size_t j = 0; j <= i; ++j) {
-        const double a = static_cast<double>(data[i + j * N]);
-        const double b = static_cast<double>(data[j + i * N]);
-        const double v = !std::isnan(a) ? a : b;
-        if (!std::isnan(v)) // column-major; resize() left every pair to compute, a NaN keeps it so
-          dm.set(i, j, v);
-      }
-    }
-  };
-  if (single)
-    copy(mxGetSingles(prhs[2]));
-  else
-    copy(mxGetDoubles(prhs[2]));
-  // A complete matrix is filled; NaN entries are computed on first use.
-  const bool complete =
-    dm.all_computed("Problem.set_distance_matrix", "Mark a pair still to compute with NaN: D(D < 0) = NaN.");
-  prob.writable_distance_matrix() = std::move(dm);
-  if (complete) prob.fill_distance_matrix();
+    prob.set_distance_matrix(mxGetDoubles(prhs[2]), N, false);
 }
 
 // =========================================================================

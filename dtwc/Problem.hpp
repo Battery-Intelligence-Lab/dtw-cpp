@@ -618,6 +618,16 @@ public:
   /// editing series values in place.
   void use_mmap_distance_matrix(const std::filesystem::path &cache_path);
 
+  /// Replace the distance matrix with the n x n `values` (row-major, or column-major with
+  /// `row_major` false), each stored at the matrix's width (matrix_dtype). Where both of a
+  /// pair's entries are set they must agree; one NaN leaves the pair to the other, both
+  /// NaN leave it to compute. A complete matrix is then filled. It is built apart and
+  /// checked before it replaces the Problem's own, so a refusal leaves the old one in place.
+  /// @throws InvalidInput for n != size(), a mapped matrix (use_mmap_distance_matrix), an
+  ///         asymmetric pair, and an entry DistanceMatrix::all_computed refuses (±inf, below zero).
+  template <typename T>
+  void set_distance_matrix(const T *values, std::size_t n, bool row_major);
+
   void fill_distance_matrix();
 
   /// Print the distance matrix to std::cout.

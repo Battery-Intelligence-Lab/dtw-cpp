@@ -297,8 +297,23 @@ function test_set_distance_matrix_infinity_rejected(testCase)
     verifyNotEmpty(testCase, err, 'an infinite distance was accepted');
     verifyEqual(testCase, err.identifier, 'dtwc:invalidArgument');
     verifySubstring(testCase, err.message, ...
-        'Problem.set_distance_matrix: the distance between series 0 and 1 is +inf');
+        'Problem::set_distance_matrix: the distance between series 0 and 1 is +inf');
     verifyFalse(testCase, prob.is_distance_matrix_filled());
+end
+
+function test_set_distance_matrix_asymmetric_names_zero_based_entries(testCase)
+%   The refusal text is the core's, as Python's: 0-based indices, entry (i, j)
+%   being D(i + 1, j + 1).
+    prob = m48_problem();
+    err = [];
+    try
+        prob.set_distance_matrix([0 1; 2 0]);
+    catch err
+    end
+    verifyNotEmpty(testCase, err, 'an asymmetric matrix was accepted');
+    verifyEqual(testCase, err.identifier, 'dtwc:invalidArgument');
+    verifySubstring(testCase, err.message, ...
+        'Problem::set_distance_matrix: entry (1, 0) is 2.000000 but (0, 1) is 1.000000; a distance matrix is symmetric.');
 end
 
 % -------------------------------------------------------------------------

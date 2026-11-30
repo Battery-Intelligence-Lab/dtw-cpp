@@ -370,7 +370,7 @@ class TestNotComputed:
         p = self._problem()
         p.fill_distance_matrix()
         before = p.distance_matrix()
-        with pytest.raises(dtwcpp.InvalidInput, match=r"series 0 and 1 is -1.*D\[D < 0\] = np\.nan"):
+        with pytest.raises(dtwcpp.InvalidInput, match=r"series 0 and 1 is -1.*Mark a pair still to compute with NaN\."):
             p.set_distance_matrix(D)
         assert p.is_distance_matrix_filled()  # the refusal left the Problem's own matrix as it was
         np.testing.assert_array_equal(p.distance_matrix(), before)

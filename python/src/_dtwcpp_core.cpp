@@ -120,44 +120,7 @@ void set_distance_matrix(dtwc::Problem &p, nb::ndarray<const T, nb::ndim<2>, nb:
     throw dtwc::InvalidInput("Expected square distance matrix");
   const auto *data = dm.data();
   nb::gil_scoped_release release;
-  if (n != p.size())
-    throw dtwc::InvalidInput("Matrix size doesn't match Problem data size");
-  // Values written into a mapped matrix would persist in its file under the
-  // Problem's fingerprint, whatever they were computed from.
-  if (p.distance_matrix().is_mapped())
-    throw dtwc::InvalidInput(
-      "Problem.set_distance_matrix: this Problem's distance matrix is "
-      "memory-mapped (use_mmap_distance_matrix), and a supplied matrix is "
-      "kept in RAM only; call refresh_distance_matrix() first.");
-  // Reject inconsistent non-NaN entries across the diagonal before mutating mat.
-  for (size_t i = 0; i < n; ++i) {
-    for (size_t j = 0; j < i; ++j) {
-      const double a = static_cast<double>(data[i * n + j]);
-      const double b = static_cast<double>(data[j * n + i]);
-      if (!std::isnan(a) && !std::isnan(b) && a != b) {
-        throw dtwc::InvalidInput(
-          "Problem.set_distance_matrix: entry (" + std::to_string(i) + ", " + std::to_string(j)
-          + ") is " + std::to_string(a) + " but (" + std::to_string(j) + ", " + std::to_string(i)
-          + ") is " + std::to_string(b) + "; a distance matrix is symmetric.");
-      }
-    }
-  }
-  // Built apart, so a matrix the scan refuses leaves the Problem's own as it was.
-  dtwc::core::DistanceMatrix mat(n, p.matrix_dtype());
-  for (size_t i = 0; i < n; ++i) {
-    for (size_t j = 0; j <= i; ++j) {
-      const double a = static_cast<double>(data[i * n + j]);
-      const double b = static_cast<double>(data[j * n + i]);
-      const double v = !std::isnan(a) ? a : b;
-      if (!std::isnan(v)) // resize() left every pair to compute; a NaN keeps it so
-        mat.set(i, j, v);
-    }
-  }
-  // A complete matrix is filled; NaN entries are computed on first use.
-  const bool complete = mat.all_computed("Problem.set_distance_matrix", "Mark a pair still to compute with NaN: D[D < 0] = np.nan.");
-  p.writable_distance_matrix() = std::move(mat);
-  if (complete)
-    p.fill_distance_matrix();
+  p.set_distance_matrix(data, n, true);
 }
 
 /// A view's series and names are another store's (an Arrow IPC file's, read in place): refuse a write to them.

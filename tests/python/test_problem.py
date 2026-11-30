@@ -412,7 +412,7 @@ def test_set_distance_matrix_enforces_symmetry_and_reads_lower_or_upper():
         [9.0, 0.0, 3.0],
         [2.0, 3.0, 0.0],
     ])
-    with pytest.raises(dtwcpp.InvalidInput, match="symmetric"):
+    with pytest.raises(dtwcpp.InvalidInput, match=r"Problem::set_distance_matrix: entry \(1, 0\) is 9\.0+ but \(0, 1\) is 1\.0+; a distance matrix is symmetric"):
         p.set_distance_matrix(asym)
     assert not p.is_distance_matrix_filled()
 

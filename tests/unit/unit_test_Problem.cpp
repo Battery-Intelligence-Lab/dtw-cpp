@@ -85,3 +85,36 @@ TEST_CASE("apply takes a valid Config's distance whatever valid distance the Pro
   config.missing = core::MissingStrategy::ZeroCost; // ADTW with ZeroCost is no distance
   CHECK_THROWS_AS(apply(config, prob), dtwc::InvalidInput);
 }
+
+TEST_CASE("set_distance_matrix refuses with one text and keeps the old matrix",
+          "[Problem][distance_matrix]")
+{
+  Problem prob{ "set_dm" };
+  std::vector<std::vector<data_t>> series{ { 0.0, 1.0 }, { 2.0, 3.0 }, { 5.0, 6.0 } };
+  prob.set_data(Data(std::move(series), { "a", "b", "c" }));
+  const std::vector<double> good{ 0, 1, 2, 1, 0, 3, 2, 3, 0 };
+  prob.set_distance_matrix(good.data(), 3, true);
+  REQUIRE(prob.is_distance_matrix_filled());
+
+  // A refusal names 0-based indices and leaves the matrix that was there.
+  auto negative = good;
+  negative[1] = negative[3] = -1.0;
+  REQUIRE_THROWS_WITH(prob.set_distance_matrix(negative.data(), 3, true),
+                      Catch::Matchers::ContainsSubstring("the distance between series 0 and 1 is -1")
+                        && Catch::Matchers::ContainsSubstring("Mark a pair still to compute with NaN."));
+  auto asymmetric = good;
+  asymmetric[3] = 9.0; // (1, 0)
+  REQUIRE_THROWS_WITH(prob.set_distance_matrix(asymmetric.data(), 3, true),
+                      Catch::Matchers::ContainsSubstring("entry (1, 0) is 9.000000 but (0, 1) is 1.000000"));
+  REQUIRE_THROWS_WITH(prob.set_distance_matrix(good.data(), 2, true),
+                      Catch::Matchers::ContainsSubstring("the matrix is 2 x 2 but the Problem has 3 series"));
+  REQUIRE(prob.is_distance_matrix_filled());
+  CHECK(prob.dist_by_ind(0, 1) == 1.0);
+  CHECK(prob.dist_by_ind(2, 1) == 3.0);
+
+  // Column-major reads D(i, j) at i + j * n; a float array is stored at the matrix's width.
+  const std::vector<float> column_major{ 0, 7, 8, 7, 0, 4, 8, 4, 0 };
+  prob.set_distance_matrix(column_major.data(), 3, false);
+  CHECK(prob.dist_by_ind(1, 0) == 7.0);
+  CHECK(prob.dist_by_ind(2, 1) == 4.0);
+}
