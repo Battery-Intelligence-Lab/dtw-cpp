@@ -125,9 +125,9 @@ def bench_dtaidistance_distmat(data: np.ndarray, band: int = -1) -> Any:
 def bench_dtaidistance_cluster(data: np.ndarray, k: int) -> Any:
     from dtaidistance import dtw, clustering
     series_list = [data[i] for i in range(len(data))]
-    dm = dtw.distance_matrix_fast(series_list)
-    model = clustering.KMedoids(dm, k)
-    return model.calculate()
+    # KMedoids.fit needs the optional pyclustering package
+    model = clustering.KMedoids(dtw.distance_matrix_fast, {}, k=k)
+    return model.fit(series_list)
 
 
 def bench_tslearn_distance(x: np.ndarray, y: np.ndarray) -> float:
