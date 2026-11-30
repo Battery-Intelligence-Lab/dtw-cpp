@@ -255,6 +255,9 @@ def test_an_arrow_ipc_view_refuses_a_write_and_clusters_as_its_series_in_memory(
     for field, value in (("p_vec", [[1.0]]), ("p_names", ["x"])):
         with pytest.raises(dtwcpp.InvalidInput, match=f"Data.{field}: .* cannot be written"):
             setattr(data, field, value)
+    f32 = dtwcpp.Data.from_float32([[1.0, 2.0]], ["s0"])
+    with pytest.raises(dtwcpp.InvalidInput, match="Data.p_vec: .* float32"):
+        f32.p_vec = [[9.0, 10.0]]
     mapped = dtwcpp.cluster(_CORPUS / "ipc_batches.arrow", 2, method="pam")
     in_memory = dtwcpp.cluster([np.asarray(s) for s in data.p_vec], 2, method="pam")
     assert list(mapped.labels) == list(in_memory.labels)

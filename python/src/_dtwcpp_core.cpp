@@ -892,6 +892,8 @@ NB_MODULE(_dtwcpp_core, m)
                    }
                    return series; }, [](dtwc::Data &d, std::vector<std::vector<dtwc::data_t>> series) {
                    refuse_view_write(d, "p_vec");
+                   if (d.is_f32())
+                     throw dtwc::InvalidInput("Data.p_vec: this Data stores float32 series, which p_vec cannot hold; make a new Data.");
                    d.p_vec = std::move(series); },
                  "The float64 series, a list each (a float32 store's is []); a view's, as an\n"
                  "Arrow IPC file's, are read through it and cannot be written.")
