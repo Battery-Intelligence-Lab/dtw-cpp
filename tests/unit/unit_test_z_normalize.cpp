@@ -77,6 +77,20 @@ TEST_CASE("z_normalize of a long flat series is exactly zero", "[z_normalize]")
     REQUIRE(x == 0.0f);
 }
 
+// A float series whose first sample (the shift) sits far from the bulk: a float sum of the shifted samples would put
+// every result off by about 3e-3; the result must agree with the same series normalised in double.
+TEST_CASE("z_normalize of a float series with an outlying first sample matches double", "[z_normalize]")
+{
+  std::vector<double> d(100000);
+  for (std::size_t i = 0; i < d.size(); ++i)
+    d[i] = (i == 0) ? 300.6 : ((i % 2) ? 1.0 : -1.0);
+  std::vector<float> f(d.begin(), d.end());
+  dtwc::core::z_normalize(d.data(), d.size());
+  dtwc::core::z_normalize(f.data(), f.size());
+  for (std::size_t i = 0; i < d.size(); ++i)
+    REQUIRE_THAT(f[i], WithinAbs(d[i], 1e-5));
+}
+
 TEST_CASE("z_normalize of single-element series produces zero", "[z_normalize]")
 {
   std::vector<data_t> v{ 42.0 };
