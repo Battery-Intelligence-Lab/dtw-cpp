@@ -7,6 +7,7 @@
 Plot DTWC++ benchmark results from Google Benchmark JSON output.
 
 Usage:
+    python plot_benchmarks.py                                  # the latest results/_autorun/bench_dtw_baseline*.json
     python plot_benchmarks.py results/bench_abc1234.json
     python plot_benchmarks.py results/bench_abc1234.json results/bench_def5678.json  # compare commits
 
@@ -15,15 +16,12 @@ Generates PNG plots in benchmarks/plots/ directory.
 
 import json
 import sys
-import os
-import re
 from pathlib import Path
 from collections import defaultdict
 
 import matplotlib
 matplotlib.use("Agg")  # non-interactive backend
 import matplotlib.pyplot as plt
-import matplotlib.ticker as ticker
 
 PLOT_DIR = Path(__file__).parent / "plots"
 PLOT_DIR.mkdir(exist_ok=True)
@@ -76,9 +74,7 @@ def plot_dtw_scaling(results_list, labels):
     """Plot DTW computation time vs series length for all algorithms."""
     fig, axes = plt.subplots(1, 2, figsize=(14, 6))
 
-    for idx, (label, results) in enumerate(zip(labels, results_list)):
-        color_offset = idx * 0.3
-
+    for label, results in zip(labels, results_list):
         # Group by suite
         suites = defaultdict(list)
         for r in results:
@@ -172,43 +168,6 @@ def plot_distance_matrix(results_list, labels):
     plt.close()
 
 
-def plot_memory_efficiency(results_list, labels):
-    """Plot memory efficiency: full (band -1) vs banded."""
-    fig, ax = plt.subplots(figsize=(10, 6))
-
-    # Memory usage per algorithm for n=4000
-    n = 4000
-    algorithms = {
-        "dtwBanded\n(band=-1, rolling buffer)": n * 8,  # O(n) doubles
-        "dtwBanded\n(band=50)": n * 8,  # O(n) rolling column
-        "dtwBanded\n(band=100)": n * 8,  # O(n) rolling column
-    }
-
-    names = list(algorithms.keys())
-    memory_kb = [v / 1024 for v in algorithms.values()]
-
-    colors = ["#2ecc71", "#3498db", "#9b59b6"]
-    bars = ax.bar(names, memory_kb, color=colors, alpha=0.8)
-
-    for bar, mem in zip(bars, memory_kb):
-        if mem > 100:
-            ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height(),
-                   f"{mem:.0f} KB", ha="center", va="bottom", fontsize=11, fontweight="bold")
-        else:
-            ax.text(bar.get_x() + bar.get_width() / 2, bar.get_height(),
-                   f"{mem:.1f} KB", ha="center", va="bottom", fontsize=11, fontweight="bold")
-
-    ax.set_ylabel("Memory per DTW call (KB)", fontsize=12)
-    ax.set_title(f"DTW Scratch Memory Usage (n={n})", fontsize=14)
-    ax.set_yscale("log")
-    ax.grid(True, alpha=0.3, axis="y")
-    plt.tight_layout()
-    out = PLOT_DIR / "memory_efficiency.png"
-    plt.savefig(out, dpi=100)
-    print(f"Saved: {out}")
-    plt.close()
-
-
 def plot_roofline(results_list, labels, context):
     """Plot roofline model for DTW."""
     fig, ax = plt.subplots(figsize=(10, 6))
@@ -252,10 +211,10 @@ def plot_roofline(results_list, labels, context):
 def main():
     if len(sys.argv) < 2:
         # Auto-find latest result
-        results_dir = Path(__file__).parent / "results"
-        json_files = sorted(results_dir.glob("bench_*.json"))
+        results_dir = Path(__file__).parent / "results" / "_autorun"  # where scripts/run_bench.sh writes
+        json_files = sorted(results_dir.glob("bench_dtw_baseline*.json"))
         if not json_files:
-            print("Usage: python plot_benchmarks.py results/bench_*.json")
+            print("Usage: python plot_benchmarks.py results/_autorun/bench_dtw_baseline*.json")
             sys.exit(1)
         files = [str(json_files[-1])]
     else:
@@ -278,7 +237,6 @@ def main():
 
     plot_dtw_scaling(all_results, all_labels)
     plot_distance_matrix(all_results, all_labels)
-    plot_memory_efficiency(all_results, all_labels)
     plot_roofline(all_results, all_labels, context)
 
     print(f"\nAll plots saved to: {PLOT_DIR}/")
