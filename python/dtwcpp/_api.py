@@ -752,10 +752,10 @@ def cluster(data, k, **keys):
                                       upload_input=upload_input, return_details=True)
         labels = details["labels"]
         result = Result(labels, device="hpc", elapsed_s=time.perf_counter() - t0,
-                        k=k, n_series=len(labels),
+                        k=config.n_clusters, n_series=len(labels),
                         medoid_indices=details.get("medoids"),
                         name=config.name or data.name,
-                        report_text=details.get("report"),
+                        report_text="" if config.no_report else details.get("report"),
                         hpc_result_dir=details.get("result_dir"))
         if output:
             result.save(output)
