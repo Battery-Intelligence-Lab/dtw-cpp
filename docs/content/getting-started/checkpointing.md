@@ -64,8 +64,9 @@ over, and a file for other data is never silently accepted.
 ## C++ API
 
 ```cpp
-#include "checkpoint.hpp"
+#include <dtwc.hpp>
 
+dtwc::DataLoader loader{"data", 20};
 dtwc::Problem prob("my_problem", loader);
 if (dtwc::load_checkpoint(prob, "./checkpoints"))   // ./checkpoints/my_problem.dtwm
     std::cout << "Resumed from checkpoint\n";        // computed pairs are kept
@@ -145,8 +146,9 @@ matrices need an explicit FP32 or FP64 precision rather than `auto`.
 ```python
 import dtwcpp
 
+series = [[0.0, 1.0, 2.0, 3.0], [0.0, 1.5, 2.5, 3.0], [3.0, 2.0, 1.0, 0.0]]
 prob = dtwcpp.Problem("my_clustering")
-prob.set_data(series, names)
+prob.set_data(series)
 
 if not dtwcpp.load_checkpoint(prob, "./checkpoints"):  # ./checkpoints/my_clustering.dtwm
     print("No checkpoint yet")
