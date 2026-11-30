@@ -42,7 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
       - name: Install dependencies
-        run: brew install libomp llvm && brew link --force libomp
+        run: brew install libomp && brew link --force libomp
       - name: CMake configure with CUDA (must stop with an error)
         run: |
           if cmake -S . -B build \
@@ -52,4 +52,4 @@ jobs:
             echo "::error::DTWC_ENABLE_CUDA=ON configured on macOS"
             exit 1
           fi
-          grep -q "DTWC_ENABLE_CUDA=ON: CUDA is not supported on macOS" cmake_output.txt
+          grep -q "DTWC_ENABLE_CUDA=ON: CUDA is not supported on macOS" cmake_output.txt || { cat cmake_output.txt; exit 1; }
