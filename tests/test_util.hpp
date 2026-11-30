@@ -25,8 +25,7 @@ namespace dtwc::test_util {
 inline std::mt19937 randGenerator(29); // NOLINT(cert-msc51-cpp): the fixed seed is the point.
 
 /// N_data series of random length in [min_length, L_data] with values in [0, L_data].
-template <typename data_t>
-std::vector<std::vector<data_t>> get_random_data(int N_data, int L_data, int min_length = 0)
+inline std::vector<std::vector<double>> get_random_data(int N_data, int L_data, int min_length = 0)
 {
   std::vector<std::vector<double>> random_data;
   std::uniform_int_distribution<> dis(0, L_data);

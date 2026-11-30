@@ -269,7 +269,7 @@ TEST_CASE("Load batch file", "[fileOperations]")
 
   // At least one value per series: a blank line is no longer the on-disk form
   // of an empty series. The last section pins what a blank line is now.
-  const auto random_data = test_util::get_random_data<double>(N_data, L_data, 1);
+  const auto random_data = test_util::get_random_data(N_data, L_data, 1);
 
   // write the files
   test_util::write_data_to_file(tempFileName + ".csv", random_data, ',');
@@ -429,7 +429,7 @@ TEST_CASE("Load folder", "[fileOperations]")
   const int N_data = GENERATE(1, 2, 10, 100);  // Size of the outer vector
   const int L_data = GENERATE(1, 2, 10, 1000); // Maximum size of the inner vectors
 
-  const auto random_data = test_util::get_random_data<double>(N_data, L_data);
+  const auto random_data = test_util::get_random_data(N_data, L_data);
   const auto random_names = test_util::get_random_names(N_data, stringLength);
 
   // ----- now testing -----
