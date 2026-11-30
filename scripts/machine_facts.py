@@ -212,7 +212,7 @@ def git_facts() -> dict[str, str]:
     return {
         "head": head,
         "branch": branch,
-        "tree": "dirty" if status else "clean",
+        "tree": ("dirty" if status else "clean") if head != UNKNOWN else UNKNOWN,  # git failed: not "clean"
         "version": version,
     }
 
