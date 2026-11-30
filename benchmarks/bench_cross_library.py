@@ -164,7 +164,8 @@ def bench_aeon_distmat(data: np.ndarray, band: int = -1) -> Any:
 
 def bench_aeon_cluster(data: np.ndarray, k: int) -> Any:
     from aeon.clustering import TimeSeriesKMedoids
-    model = TimeSeriesKMedoids(n_clusters=k, method="pam", random_state=42)
+    model = TimeSeriesKMedoids(n_clusters=k, distance="dtw", n_init=1,
+                               method="pam", random_state=42)
     return model.fit_predict(data)
 
 
