@@ -22,8 +22,6 @@
 #
 #   # Auto-generates a timestamped file under benchmarks/results/_autorun/
 #   scripts/run_bench.sh ./build/bin/bench_cuda_dtw
-#
-# If --benchmark_format is not set, defaults to json (since we're post-processing).
 
 set -euo pipefail
 
@@ -48,12 +46,10 @@ repo_root="$(cd -- "$script_dir/.." && pwd -P)"
 out_file=""
 args=("$@")
 saw_out=0
-saw_format=0
-for a in "${args[@]}"; do
+for a in "$@"; do
   case "$a" in
-    --benchmark_out=*)    out_file="${a#--benchmark_out=}"; saw_out=1 ;;
-    --benchmark_out)      saw_out=1 ;;
-    --benchmark_format=*) saw_format=1 ;;
+    --benchmark_out=*) out_file="${a#--benchmark_out=}"; saw_out=1 ;;
+    --benchmark_out)   saw_out=1 ;;
   esac
 done
 
@@ -63,10 +59,6 @@ if [[ $saw_out -eq 0 ]]; then
   ts="$(date +%Y%m%d_%H%M%S)"
   out_file="$default_dir/$(basename "$bin")_${ts}.json"
   args+=("--benchmark_out=$out_file")
-fi
-
-if [[ $saw_format -eq 0 ]]; then
-  args+=("--benchmark_format=json")
 fi
 
 echo "[run_bench] $bin ${args[*]}"
