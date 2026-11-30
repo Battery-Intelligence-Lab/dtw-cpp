@@ -2,7 +2,8 @@
  * @file test_build_parallelism.cpp
  * @brief Build-time parallelism guarantee.
  *
- * @details Pins the no-silent-serial build contract enforced by the OpenMP gate
+ * @details Pins, at compile time (the #error guards below; there are no test
+ *          cases), the no-silent-serial build contract enforced by the OpenMP gate
  *          in dtwc/CMakeLists.txt. A successfully-built dtwc++ must be in EXACTLY
  *          one of two states, both PUBLIC compile definitions on the dtwc++
  *          target (and therefore visible to any consumer that links it):
@@ -13,7 +14,7 @@
  *          before any library is produced when OpenMP is missing and the opt-out
  *          is not given, so in any built library exactly one holds.
  *
- *          This test is a CONSUMER of dtwc++ (it links it, exactly like the
+ *          This file is a CONSUMER of dtwc++ (it links it, exactly like the
  *          nanobind module / dtwc_cl do). It therefore also verifies the hole-5
  *          fix: the OpenMP compile flag is now a PUBLIC usage requirement of
  *          dtwc++, so when DTWC_HAS_OPENMP is set this TU must itself be compiled
@@ -24,8 +25,6 @@
  * @author Volkan Kumtepeli
  * @date 07 Jul 2026
  */
-
-#include <catch2/catch_test_macros.hpp>
 
 #include <dtwc.hpp>
 
@@ -43,39 +42,4 @@
 // the OpenMP flag whenever the library reports OpenMP.
 #if defined(DTWC_HAS_OPENMP) && !defined(_OPENMP)
 #  error "dtwc++ reports DTWC_HAS_OPENMP but this consumer TU was compiled without the OpenMP flag (_OPENMP undefined) — the PUBLIC OpenMP usage requirement is not propagating to consumers (hole-5 regression)."
-#endif
-
-TEST_CASE("Build-time parallelism contract: exactly one mode active", "[parallelisation][build]")
-{
-  constexpr bool has_openmp =
-#ifdef DTWC_HAS_OPENMP
-    true;
-#else
-    false;
-#endif
-  constexpr bool sequential =
-#ifdef DTWC_SEQUENTIAL_BUILD
-    true;
-#else
-    false;
-#endif
-
-  // Exactly one of the two build modes must hold: never neither (silent serial),
-  // never both (contradiction).
-  REQUIRE(has_openmp != sequential);
-}
-
-#ifdef DTWC_HAS_OPENMP
-TEST_CASE("OpenMP flag propagates to dtwc++ consumers (_OPENMP defined here)", "[parallelisation][build]")
-{
-  // If this compiled at all, the #error guard above already passed; assert at
-  // runtime too so ctest records a positive check of the hole-5 fix.
-  const bool openmp_flag_in_consumer =
-#ifdef _OPENMP
-    true;
-#else
-    false;
-#endif
-  REQUIRE(openmp_flag_in_consumer);
-}
 #endif

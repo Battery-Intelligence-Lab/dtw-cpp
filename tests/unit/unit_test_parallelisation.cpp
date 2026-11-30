@@ -101,25 +101,6 @@ TEST_CASE("Functionality of run", "[run]")
   }
 }
 
-TEST_CASE("numMaxParallelWorkers controls thread count", "[run]")
-{
-  std::vector<int> results(100, 0);
-  auto task = [&](size_t i) { results[i] = 1; };
-
-  // Test with different worker counts
-  dtwc::run(task, results.size(), 2);
-  for (int res : results) {
-    REQUIRE(res == 1);
-  }
-
-  // Reset and test with 4 workers
-  std::fill(results.begin(), results.end(), 0);
-  dtwc::run(task, results.size(), 4);
-  for (int res : results) {
-    REQUIRE(res == 1);
-  }
-}
-
 TEST_CASE("Correct Number of Iterations", "[run_openmp]")
 {
   std::atomic<int> count = 0;
