@@ -65,7 +65,8 @@ BENCHMARK(BM_metal_distanceMatrix)
     ->Args({75, 500})   // 75-series scaling sweep
     ->Args({75, 1000})
     ->Args({75, 2500})
-    ->Unit(benchmark::kMillisecond);
+    ->Unit(benchmark::kMillisecond)
+    ->UseRealTime();
 
 // Banded variant: same sizes, band = 10% of length. Reduces work
 // proportionally since cells outside the Sakoe-Chiba band are INF.
@@ -97,7 +98,8 @@ BENCHMARK(BM_metal_distanceMatrix_banded)
     ->Args({30, 10000})
     ->Args({75, 2500})
     ->Args({75, 10000})
-    ->Unit(benchmark::kMillisecond);
+    ->Unit(benchmark::kMillisecond)
+    ->UseRealTime();
 
 // Tight-band variant: band = 1% of length. Typical "real DTW" band size.
 static void BM_metal_distanceMatrix_tightband(benchmark::State &state)
@@ -123,12 +125,14 @@ static void BM_metal_distanceMatrix_tightband(benchmark::State &state)
 
 BENCHMARK(BM_metal_distanceMatrix_tightband)
     ->Args({75, 10000})
-    ->Unit(benchmark::kMillisecond);
+    ->Unit(benchmark::kMillisecond)
+    ->UseRealTime();
 
 // Unbanded 75×10000 on Metal — user wants the GPU number too.
 BENCHMARK(BM_metal_distanceMatrix)
     ->Args({75, 10000})
     ->Unit(benchmark::kMillisecond)
+    ->UseRealTime()
     ->Iterations(3);
 
 // Register-tile kernel coverage: short/medium unbanded (max_L <= 256).
@@ -162,7 +166,8 @@ BENCHMARK(BM_metal_regtile_short)
     ->Args({100, 128})
     ->Args({100, 192})
     ->Args({100, 256})
-    ->Unit(benchmark::kMillisecond);
+    ->Unit(benchmark::kMillisecond)
+    ->UseRealTime();
 
 // Report achieved FLOPs vs Apple GPU theoretical peak for each size.
 // Ops per DTW cell (approximate): 1 sub + 1 abs + 3 min + 1 add = ~6 FP32.
@@ -184,27 +189,22 @@ static void BM_metal_flops(benchmark::State &state)
   const int64_t pairs = static_cast<int64_t>(N) * (N - 1) / 2;
   const int64_t cells = pairs * static_cast<int64_t>(L) * static_cast<int64_t>(L);
   const double ops = static_cast<double>(cells) * 6.0;
-  const double wall = state.iterations() > 0
-      ? state.iterations() * std::chrono::duration<double>(
-            std::chrono::nanoseconds(static_cast<int64_t>(state.iterations() > 0
-                ? 0 : 0))).count()
-      : 0.0;
-  (void)wall;
   state.counters["N"] = N;
   state.counters["L"] = L;
   state.counters["cells_1e9"] = static_cast<double>(cells) / 1e9;
   state.counters["ops_1e9"] = ops / 1e9;
   state.counters["GFLOPS"] = benchmark::Counter(
-      ops, benchmark::Counter::kIsIterationInvariantRate);
+      ops * 1e-9, benchmark::Counter::kIsIterationInvariantRate);
   state.counters["cells_per_sec_1e9"] = benchmark::Counter(
-      static_cast<double>(cells), benchmark::Counter::kIsIterationInvariantRate);
+      static_cast<double>(cells) * 1e-9, benchmark::Counter::kIsIterationInvariantRate);
 }
 
 BENCHMARK(BM_metal_flops)
     ->Args({50, 500})
     ->Args({100, 1000})
     ->Args({50, 2500})
-    ->Unit(benchmark::kMillisecond);
+    ->Unit(benchmark::kMillisecond)
+    ->UseRealTime();
 
 #endif // DTWC_HAS_METAL
 
@@ -253,7 +253,8 @@ BENCHMARK(BM_cpu_distanceMatrix)
     ->Args({75, 500})
     ->Args({75, 1000})
     ->Args({75, 2500})
-    ->Unit(benchmark::kMillisecond);
+    ->Unit(benchmark::kMillisecond)
+    ->UseRealTime();
 
 // Fixed band=100 (user-requested: <4s CPU for 75×10000).
 static void BM_cpu_distanceMatrix_b100(benchmark::State &state)
@@ -265,12 +266,14 @@ static void BM_cpu_distanceMatrix_b100(benchmark::State &state)
 
 BENCHMARK(BM_cpu_distanceMatrix_b100)
     ->Args({75, 10000})
-    ->Unit(benchmark::kMillisecond);
+    ->Unit(benchmark::kMillisecond)
+    ->UseRealTime();
 
 // Unbanded 75-series 10k — user target: <100 s CPU.
 BENCHMARK(BM_cpu_distanceMatrix)
     ->Args({75, 10000})
     ->Unit(benchmark::kMillisecond)
+    ->UseRealTime()
     ->Iterations(1); // one pass is enough; it's long
 
 static void BM_cpu_distanceMatrix_banded(benchmark::State &state)
@@ -284,7 +287,8 @@ BENCHMARK(BM_cpu_distanceMatrix_banded)
     ->Args({30, 10000})
     ->Args({75, 2500})
     ->Args({75, 10000})
-    ->Unit(benchmark::kMillisecond);
+    ->Unit(benchmark::kMillisecond)
+    ->UseRealTime();
 
 // Custom main: inject GPU device info into Google Benchmark's JSON context so
 // benchmark results include hardware specs (more valuable than the auto-filled
