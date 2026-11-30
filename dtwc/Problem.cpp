@@ -420,6 +420,10 @@ void Problem::set_n_clusters(index_t Nc_)
   if (Nc_ < 1)
     throw InvalidInput("Problem::set_n_clusters: n_clusters must be at least 1; got "
                        + std::to_string(Nc_) + ".");
+  if (Nc_ != Nc) {
+    clusters_ind.clear(); // labels and medoids of the old count would pass require_clustered() beside new ones
+    centroids_ind.clear();
+  }
   Nc = Nc_;
 }
 

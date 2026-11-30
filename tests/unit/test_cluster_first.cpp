@@ -157,6 +157,12 @@ TEST_CASE("a clustering goes stale when the cluster count changes", "[problem][c
     prob.set_n_clusters(3);
     require_every_reader_refuses(prob);
   }
+  SECTION("medoids set for the new count do not revive the old labels")
+  {
+    prob.set_n_clusters(1);
+    prob.set_clusters({ 0 });
+    require_every_reader_refuses(prob);
+  }
   SECTION("series added since the clustering")
   {
     auto more = kSeries;

@@ -279,8 +279,8 @@ public:
   std::function<void(Problem &, std::uint64_t)> init_fun{ init::random };
 
   /// Empty until a clustering writes them (set_result, set_clusters for the
-  /// medoids, the algorithms); set_n_clusters sizes neither, and set_data and
-  /// set_view_data empty both (the labels describe the old series).
+  /// medoids, the algorithms); set_n_clusters empties both when the count changes,
+  /// and set_data and set_view_data empty both (the labels describe the old series).
   /// require_clustered() tells a clustering from a sizing.
   std::vector<index_t> clusters_ind;  //!< Indices of which point belongs to which cluster. [0,Nc)
   std::vector<index_t> centroids_ind; //!< indices of cluster centroids. [0, Np)

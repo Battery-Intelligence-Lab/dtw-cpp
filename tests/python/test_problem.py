@@ -152,11 +152,11 @@ class TestIndexBoundary:
 
     def test_centroid_of_after_the_cluster_count_shrinks_raises(self):
         """The clustering held 2 medoids; k = 1 leaves a series in cluster 1 with
-        no medoid to name, so the Problem no longer holds a clustering."""
+        no medoid to name, so a new count drops the clustering."""
         p = self._clustered()
         i = p.labels().tolist().index(1)
         p.set_n_clusters(1)
-        with pytest.raises(dtwcpp.InvalidInput, match=r"^centroid_of: .*holds no clustering.*2 medoids for k = 1"):
+        with pytest.raises(dtwcpp.InvalidInput, match=r"^centroid_of: .*holds no clustering.*0 medoids for k = 1"):
             p.centroid_of(i)
 
 
@@ -204,7 +204,7 @@ class TestClusterFirst:
         p.fill_distance_matrix()
         p.cluster()
         p.set_n_clusters(3)
-        with pytest.raises(dtwcpp.InvalidInput, match=r"^find_total_cost: .*2 medoids for k = 3"):
+        with pytest.raises(dtwcpp.InvalidInput, match=r"^find_total_cost: .*0 medoids for k = 3"):
             p.find_total_cost()
 
     @pytest.mark.parametrize("who", ["find_total_cost", "silhouette", "inertia"])
