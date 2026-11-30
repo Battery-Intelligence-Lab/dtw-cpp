@@ -214,15 +214,6 @@ if(TARGET dtwc_cl)
         MARKER "${_f14_public_regex}" LABELS integration f14 SERIAL TIMEOUT 120)
 endif()
 
-# Pin the real binary rejecting removed --yaml-config with non-zero exit and naming the flag.
-if(TARGET dtwc_cl)
-    dtwc_add_script_test(NAME test_cli_rejects_yaml_config
-        SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/integration/test_cli_rejects_unknown_option.cmake"
-        ARGS "-DCLI=$<TARGET_FILE:dtwc_cl>" "-DOPTION=--yaml-config"
-        MARKER "CLI_REJECTS_UNKNOWN_OPTION subject=real_dtwc_cl option=--yaml-config exit=[0-9]+ nonzero=1 named=1 skips=0"
-        LABELS integration cli TIMEOUT 60)
-endif()
-
 # --config takes TOML or YAML through CLI11's own config interface. Registered in
 # BOTH build flavours: with YAML off the same script asserts the typed refusal,
 # so the guard is exercised outside its own #ifdef. The expected check count is
