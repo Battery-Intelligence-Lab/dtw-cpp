@@ -1,7 +1,7 @@
 ## @file UCR_dtai.py
 ## @brief Benchmark dtaidistance k-medoids clustering runtime and memory across UCR datasets.
-## @author Rebecca Perriment
 ## @author Volkan Kumtepeli
+## @author Rebecca Perriment
 ## @date 02 Dec 2022
 
 # This script is used for testing timings and memory allocation of the DTAIDistance clustering package using k-medoids.
