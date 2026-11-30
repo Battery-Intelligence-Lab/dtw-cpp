@@ -1443,7 +1443,7 @@ NB_MODULE(_dtwcpp_core, m)
              + ", enabled=" + (o.enabled ? "True" : "False") + ")";
     });
 
-  m.def("save_checkpoint", [](const dtwc::Problem &prob, const std::string &path) {
+  m.def("save_checkpoint", [](const dtwc::Problem &prob, const std::filesystem::path &path) {
     // An N^2 write; `prob` is const here and the writer only reads it.
     nb::gil_scoped_release release;
     dtwc::save_checkpoint(prob, path);
@@ -1456,7 +1456,7 @@ NB_MODULE(_dtwcpp_core, m)
         "The Problem's metric is part of the identity fingerprint, so a SquaredL2\n"
         "matrix is not accepted by a later L1 load.");
 
-  m.def("load_checkpoint", [](dtwc::Problem &prob, const std::string &path) {
+  m.def("load_checkpoint", [](dtwc::Problem &prob, const std::filesystem::path &path) {
         nb::gil_scoped_release release;
         return dtwc::load_checkpoint(prob, path); }, "prob"_a, "path"_a,
         "Load <path>/<name>.dtwm into the Problem's distance matrix.\n\n"

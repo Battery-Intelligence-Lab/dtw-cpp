@@ -297,7 +297,7 @@ class TestCheckpointMetricFingerprint:
         assert dtwcpp.load_checkpoint(self._problem(metric="squared_euclidean"), directory) is True
 
     def test_l1_checkpoint_round_trips_on_the_default_metric(self, tmp_path):
-        directory = str(tmp_path / "ckpt_l1")
+        directory = tmp_path / "ckpt_l1"  # a pathlib.Path names the directory as a str does
         source = self._problem(filled=True)
         dtwcpp.save_checkpoint(source, directory)
 
