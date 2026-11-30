@@ -1804,26 +1804,22 @@ TEST_CASE("A15 CUDA fill above N = 65,536 matches the host kernel on every pair"
   }
 }
 
-// Two launches in the register-tile and the wavefront families: 16,385 is the
-// first N whose pair count needs a second launch. The kernel follows the
-// longest series, so every 64th series has the family's length (33:
-// regtile_w4; 257: the wavefront, persistent in both launches) and the rest 1
-// to 4 samples, which keeps the fill and the host oracle cheap. Every pair is
+// Two launches in the warptile kernel: 16,385 is the first N whose pair count
+// needs a second launch. The kernel follows the longest series, so every 64th
+// series has the longer length (33: a single pass; 257: several passes, the
+// persistent warp grid in both launches) and the rest 1 to 4 samples, which
+// keeps the fill and the host oracle cheap. Every pair is
 // checked against the host kernel, bit for bit, and every diagonal entry is 0;
 // the matrix is written only by the launches' copies, the first launch leaves
 // distances in the device buffer where the second has diagonal slots, and so
 // the check covers each launch's whole copied range.
-TEST_CASE("CUDA fills over two launches match the host kernel in the regtile and wavefront families",
+TEST_CASE("CUDA fills over two launches match the host kernel in the warptile kernel",
           "[cuda][launches]")
 {
   if (!dtwc::cuda::cuda_available()) { SKIP("No CUDA device"); return; }
 
-  struct Family {
-    size_t long_length;
-    const char *kernel;
-  };
-  const auto family = GENERATE(values<Family>({ { 33, "warptile_w4" }, { 257, "warptile_w4" } }));
-  CAPTURE(family.kernel);
+  const size_t long_length = GENERATE(size_t{ 33 }, size_t{ 257 });
+  CAPTURE(long_length);
 
   constexpr size_t N = 16385;
   REQUIRE(dtwc::cuda::detail::upper_triangle_pairs(N)
@@ -1832,7 +1828,7 @@ TEST_CASE("CUDA fills over two launches match the host kernel in the regtile and
   std::mt19937 rng(16385); // NOLINT(cert-msc51-cpp): fixed seed, reproducible.
   std::uniform_real_distribution<double> value(-1.0, 1.0);
   for (size_t i = 0; i < N; ++i) {
-    series[i].resize(i % 64 == 0 ? family.long_length : 1 + i % 4);
+    series[i].resize(i % 64 == 0 ? long_length : 1 + i % 4);
     for (auto &v : series[i]) v = value(rng);
   }
 
@@ -1840,7 +1836,7 @@ TEST_CASE("CUDA fills over two launches match the host kernel in the regtile and
   opts.precision = dtwc::GpuPrecision::FP64;
   dtwc::core::DistanceMatrix matrix;
   const auto result = dtwc::cuda::compute_distance_matrix_cuda(series, opts, matrix);
-  REQUIRE(result.kernel_used == family.kernel);
+  REQUIRE(result.kernel_used == "warptile_w4");
   REQUIRE(matrix.size() == N);
 
   // One mismatch count per row: each row has one writer.
