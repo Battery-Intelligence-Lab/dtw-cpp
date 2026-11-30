@@ -209,10 +209,6 @@ if(DTWC_REPRODUCIBLE_BUILD)
   endif()
 endif()
 
-include("${CMAKE_CURRENT_LIST_DIR}/VCEnvironment.cmake")
-run_vcvarsall()
-
-
 message(STATUS "Host system: ${CMAKE_HOST_SYSTEM}")
 message(STATUS "Target architecture: ${CMAKE_SYSTEM_PROCESSOR}")
 message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
