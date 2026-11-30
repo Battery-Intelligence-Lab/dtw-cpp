@@ -15,7 +15,7 @@ include(CPM.cmake)
 CPMAddPackage(
     NAME dtw-cpp
     GITHUB_REPOSITORY Battery-Intelligence-Lab/dtw-cpp
-    GIT_TAG 13cb34d606f0fe1420ff8d7862677c2510151435
+    GIT_TAG aa434944b64ae875a133f15323bd63e995556d57  # a commit of develop; the v2.0.0 tag replaces it at the release
 )
 
 add_executable(MY_AWESOME_PROJECT 
