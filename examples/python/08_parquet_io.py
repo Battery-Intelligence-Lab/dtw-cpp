@@ -77,11 +77,10 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # --- 5. Float32 vs float64 comparison ---
     # Round to float32; expect a similar cost.
-    series_f32 = [s.astype(np.float32) for s in series_f64]
+    series_f32 = np.array(series_f64, dtype=np.float32)
 
     prob32 = dtwcpp.Problem("parquet_f32")
-    # set_data stores lists as float64, so only the rounding differs here; a Data object keeps float32.
-    prob32.set_data([list(s) for s in series_f32], series_names)
+    prob32.set_data(series_f32, series_names, dtype="float32")
     prob32.band = 10
 
     result32 = dtwcpp.fast_pam(prob32, n_clusters=n_clusters)
