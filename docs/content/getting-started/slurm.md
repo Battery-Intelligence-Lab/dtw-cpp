@@ -10,7 +10,7 @@ DTWC++ includes scripts for building and testing on SLURM-managed HPC clusters. 
 ## Prerequisites
 
 - SSH access to a SLURM cluster (`ssh` and `rsync` — both ship with Git Bash on Windows)
-- Cluster modules: a C++20-capable GCC or Clang (the scripts load `GCC/13.2.0`), CMake >= 3.26, and optionally CUDA >= 12.0 (for GPU builds) and Arrow (the smoke test's Parquet mode loads `Arrow/15.0.0`)
+- Cluster modules: a C++20-capable GCC or Clang (the scripts load `GCC/13.2.0`), CMake >= 3.26, and optionally CUDA >= 12.0 (for GPU builds)
 
 ## Configuration
 
@@ -59,7 +59,7 @@ bash scripts/slurm/slurm_remote.sh upload
 # Build on an interactive node (batch job)
 bash scripts/slurm/slurm_remote.sh build --profile htc-cpu
 
-# Submit the CPU smoke test (modes: cpu, gpu, checkpoint; parquet needs a build with Arrow, which `build` turns off)
+# Submit the CPU smoke test (modes: cpu, gpu, checkpoint)
 bash scripts/slurm/slurm_remote.sh submit-smoke cpu
 
 # Check job status

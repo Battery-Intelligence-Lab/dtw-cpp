@@ -18,7 +18,7 @@
 #   bash scripts/slurm/slurm_remote.sh upload
 #   bash scripts/slurm/slurm_remote.sh build [profile] [--gpu-device <type>]
 #   bash scripts/slurm/slurm_remote.sh build --profile <profile> [--gpu-device <type>]
-#   bash scripts/slurm/slurm_remote.sh submit-smoke cpu|gpu|checkpoint|parquet
+#   bash scripts/slurm/slurm_remote.sh submit-smoke cpu|gpu|checkpoint
 #   bash scripts/slurm/slurm_remote.sh submit-benchmark-cpu
 #   bash scripts/slurm/slurm_remote.sh submit-benchmark-gpu [type]
 #   bash scripts/slurm/slurm_remote.sh help
@@ -39,7 +39,7 @@ case "${1:-help}" in
         echo "  build [profile] | build --profile <profile>   [--gpu-device <type>]"
         echo "                    Profiles: arc, htc-cpu, htc-gpu, htc-v4, h100, grace;"
         echo "                    --gpu-device builds on that GPU's node into build-<type>"
-        echo "  submit-smoke cpu|gpu|checkpoint|parquet"
+        echo "  submit-smoke cpu|gpu|checkpoint"
         echo "                    Submit the smoke test in that mode (scripts/slurm/jobs/smoke.slurm)"
         echo "  submit-benchmark-cpu  Submit full UCR benchmark (CPU, ~12h)"
         echo "  submit-benchmark-gpu [type]  GPU type from gpu_devices.txt (default: any of 8.0+)"
@@ -276,10 +276,10 @@ cmd_submit_smoke() {
     local BUILD="htc-cpu"
     local -a GPU_REQUEST=()
     case "$#:${1:-}" in
-        1:cpu|1:checkpoint|1:parquet) ;;
+        1:cpu|1:checkpoint) ;;
         1:gpu) BUILD="htc-gpu"; gpu_request ;;
         *)
-            echo "ERROR: submit-smoke syntax is 'submit-smoke cpu|gpu|checkpoint|parquet'" >&2
+            echo "ERROR: submit-smoke syntax is 'submit-smoke cpu|gpu|checkpoint'" >&2
             exit 1
             ;;
     esac

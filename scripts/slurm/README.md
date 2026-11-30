@@ -12,7 +12,7 @@ General-purpose scripts for building and testing DTWC++ on SLURM-managed HPC clu
 | `build-arc.sh` | Multi-profile CMake build script (6 hardware targets) |
 | `../../benchmarks/verify_results.py` | Compare clustering output against UCR ground truth (in benchmarks/) |
 | `../../benchmarks/convert_ucr.py` | Convert UCR TSV files to Parquet format (in benchmarks/) |
-| `jobs/smoke.slurm` | Smoke test, `MODE=cpu` (Coffee k=2, Beef k=5), `gpu` (Coffee at fp32 and fp64), `checkpoint` (save, then resume) or `parquet` (Parquet gives the TSV's labels; needs Arrow) |
+| `jobs/smoke.slurm` | Smoke test, `MODE=cpu` (Coffee k=2, Beef k=5), `gpu` (Coffee at fp32 and fp64), or `checkpoint` (save, then resume) |
 | `jobs/ucr_benchmark_{cpu,gpu}.slurm` | Full UCR benchmark |
 
 ## Quick Start
@@ -31,7 +31,7 @@ bash scripts/slurm/slurm_remote.sh upload
 # 4. Build on cluster
 bash scripts/slurm/slurm_remote.sh build --profile htc-cpu
 
-# 5. Submit a smoke test (cpu, gpu, checkpoint or parquet)
+# 5. Submit a smoke test (cpu, gpu or checkpoint)
 bash scripts/slurm/slurm_remote.sh submit-smoke cpu
 
 # 6. Monitor

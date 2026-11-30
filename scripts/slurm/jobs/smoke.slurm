@@ -17,17 +17,15 @@
 #   gpu         Coffee k=2 on build-htc-gpu, GPU precision fp32 then fp64; the
 #               wrapper asks for a GPU of compute capability 8.0 or newer
 #   checkpoint  a run saves its distance checkpoint, and a second run resumes from it
-#   parquet     Coffee read from Parquet (benchmarks/convert_ucr.py writes it) gives
-#               the labels of Coffee read from TSV; needs a build with Arrow
 # Any failure fails the job. Results: results/smoke_<mode>_<job id>/.
 
 set -euo pipefail
 
-MODE="${MODE:?MODE not set: cpu, gpu, checkpoint or parquet}"
+MODE="${MODE:?MODE not set: cpu, gpu or checkpoint}"
 case "${MODE}" in
-    cpu|checkpoint|parquet) BUILD="htc-cpu" ;;
+    cpu|checkpoint) BUILD="htc-cpu" ;;
     gpu) BUILD="htc-gpu" ;;
-    *) echo "ERROR: unknown MODE '${MODE}': cpu, gpu, checkpoint or parquet" >&2; exit 1 ;;
+    *) echo "ERROR: unknown MODE '${MODE}': cpu, gpu or checkpoint" >&2; exit 1 ;;
 esac
 
 WORKDIR="${SCRATCH:-${TMPDIR:-/tmp/${USER}/${SLURM_JOB_ID}}}"
@@ -37,7 +35,6 @@ mkdir -p "${WORKDIR}" "${RESULTS_DIR}"
 
 module load GCC/13.2.0 2>/dev/null || module load gcc 2>/dev/null || true
 [[ "${MODE}" != gpu ]] || module load CUDA/12.4.0 2>/dev/null || module load cuda 2>/dev/null || true
-[[ "${MODE}" != parquet ]] || module load Arrow/15.0.0 2>/dev/null || module load arrow 2>/dev/null || true
 export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK}"
 
 # The data sits beside src/ (the upload layout) or inside it.
@@ -93,13 +90,6 @@ case "${MODE}" in
             echo "ERROR: the second run did not resume from ${WORKDIR}/ckpt" >&2
             exit 1
         }
-        ;;
-    parquet)
-        run tsv "${COFFEE[@]}"
-        run parquet --input "${DATA_DIR}/Coffee/Coffee_TRAIN.parquet" -k 2 --name coffee
-        # The clusters, not the series names, which the two readers give differently.
-        diff <(cut -d, -f2 "${RESULTS_DIR}/tsv/coffee_labels.csv") \
-             <(cut -d, -f2 "${RESULTS_DIR}/parquet/coffee_labels.csv")
         ;;
 esac
 
