@@ -843,7 +843,7 @@ Count count_batches(Decoder &decoder, const Source &source, std::int64_t at, std
     // The walk refuses this message, after the batches before it.
   }
   count.end = at;
-  if (block != nullptr)
+  if (footer && count.footer.empty())
     count.footer = blocks != count.batches
                      ? "the Arrow IPC footer lists " + std::to_string(blocks) + " record batches, and the file's "
                          "messages hold " + std::to_string(count.batches) + ": the file is corrupt"

@@ -407,6 +407,11 @@ TEST_CASE("Arrow IPC: the offsets and lengths a file gives nanoarrow are checked
                        MessageMatches(Equals("the Arrow IPC footer gives record batch 1 a header of 256 bytes and a "
                                              "body of 40, and the file's messages give it 256 and 32: the file is "
                                              "corrupt")));
+  // A footer that lists no record batch (its block vector's length 1 made 0) over the stream's one.
+  CHECK_THROWS_MATCHES(read_bytes(patched<std::int32_t>(no_name, { 1, 184, 0, 192 }, { 0, 184, 0, 192 })),
+                       dtwc::IOError,
+                       MessageMatches(Equals("the Arrow IPC footer lists 0 record batches, and the file's messages "
+                                             "hold 1: the file is corrupt")));
   auto single = no_name;
   REQUIRE(single[654] == std::byte{ 2 }); // DOUBLE
   single[654] = std::byte{ 1 };
