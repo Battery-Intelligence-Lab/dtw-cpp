@@ -1,22 +1,20 @@
 ## @file UCR_tslearn.py
-## @brief Benchmark tslearn TimeSeriesKMeans clustering runtime and memory across UCR datasets.
+## @brief Benchmark tslearn TimeSeriesKMeans clustering runtime across UCR datasets.
 ## @author Volkan Kumtepeli
 ## @author Rebecca Perriment
 ## @date 02 Dec 2022
 
-# This script is used for testing timings and memory allocation of the TSlearn clustering package using k-means.
-# It reads time series data, performs clustering using TimeSeriesKMeans, and records the time and memory usage for each operation.
+# This script is used for testing timings of the TSlearn clustering package using k-means.
+# It reads time series data, performs clustering using TimeSeriesKMeans, and records the time for each operation.
 
 import pandas as pd
 import glob
 import time
 from tslearn.clustering import TimeSeriesKMeans
 import numpy as np  # numbas dependency of numpy version 1.2 or less
-import tracemalloc
 
-# Initialise dictionaries to store timing and memory data
+# Initialise dictionary to store timing data
 timings_ts = {}
-memory_ts = {}
 
 # read time series meta data (number of clusters)
 meta = pd.read_csv("../data/benchmark/UCR_DataSummary.csv", index_col="Name")
@@ -25,11 +23,11 @@ meta = pd.read_csv("../data/benchmark/UCR_DataSummary.csv", index_col="Name")
 path = "../data/benchmark/UCRArchive_2018/"
 
 
-# Create a text file to store timing and memory data
+# Create a text file to store timing data
 with open("results_ts.txt", mode="w") as f:
     f.write("TSlearn Results \n")
 
-# go through each time series collection and cluster with dtai, recording time and memory
+# go through each time series collection and cluster with tslearn, recording time
 for fname in glob.glob(path + "/*/"):
     name = fname[34:-1]  # Extract the dataset name
 
@@ -41,7 +39,6 @@ for fname in glob.glob(path + "/*/"):
     )
     n_clusters = meta.loc[name]["Class"]
 
-    tracemalloc.start()  # Start memory tracking
     t = time.time()  # Start time tracking
 
     # Perform clustering
@@ -51,11 +48,8 @@ for fname in glob.glob(path + "/*/"):
     t2 = time.time()
     timings_ts[name] = t2 - t
 
-    memory_ts[name] = tracemalloc.get_traced_memory()[1]
-    tracemalloc.stop()
-
-    towrite = str("{0}, {1}, {2}").format(name, timings_ts[name], memory_ts[name])
-    with open("results_dtai.txt", mode="a") as f:
+    towrite = f"{name}, {timings_ts[name]}"
+    with open("results_ts.txt", mode="a") as f:
         f.write(towrite)
         f.write("\n")
 
