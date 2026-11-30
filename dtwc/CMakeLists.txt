@@ -225,7 +225,7 @@ endif()
 # - a switch over an enum names every enumerator, with no default: adding an
 #   enumerator is then a compile error at each switch that misses it, instead of
 #   a runtime throw. Values reach users only as names, which the name tables check.
-foreach(_dtwc_lib IN LISTS _dtwc_libs)
+foreach(_dtwc_lib IN LISTS _dtwc_libs ITEMS dtwc_mip_solvers)
   target_link_libraries(${_dtwc_lib} PRIVATE dtwc_warnings dtwc_options)
   if(CMAKE_CXX_COMPILER_ID MATCHES ".*Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(${_dtwc_lib} PRIVATE
