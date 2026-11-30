@@ -55,7 +55,6 @@ struct LagrangianResult
   std::vector<index_t> labels;      ///< labels[j] = medoid POINT INDEX serving point j.
   std::vector<double> multipliers;  ///< μ at termination (size N).
   int iterations = 0;               ///< subgradient iterations actually run (root dual).
-  index_t n_core = 0;               ///< candidate medoids surviving reduced-cost fixing (≤ N) = core.size().
   std::vector<index_t> core;        ///< candidate facilities surviving reduced-cost fixing, ascending.
   std::int64_t nodes = 0;           ///< exact B&B nodes explored (lagrangian_root_exact); 0 for the bound-only routines.
 };
@@ -68,7 +67,7 @@ struct LagrangianResult
  * @param k          Number of medoids, 1 ≤ k ≤ N.
  * @param initial_ub A heuristic upper bound (e.g. FastPAM cost). If ≤ 0 the
  *                   routine bootstraps its own bound from the first primal repair.
- * @return Lower/upper bounds, gap, the best primal clustering, and n_core.
+ * @return Lower/upper bounds, gap, the best primal clustering, and the core.
  * @throws dtwc::InvalidInput if N ≤ 0 or k ∉ [1, N].
  */
 LagrangianResult lagrangian_root(const double *D, index_t N, index_t k,

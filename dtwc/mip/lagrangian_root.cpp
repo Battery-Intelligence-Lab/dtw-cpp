@@ -607,7 +607,6 @@ namespace {
     r.multipliers = std::move(mu);
     r.iterations = iterations;
     r.core = fix.core;
-    r.n_core = static_cast<index_t>(r.core.size());
     return { std::move(r), std::move(rho_at_best), std::move(fix) };
   }
 

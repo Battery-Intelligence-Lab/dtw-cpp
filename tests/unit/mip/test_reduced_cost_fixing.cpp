@@ -10,7 +10,7 @@
  *            never removes an optimal medoid. This is the safety property: the
  *            exact solver built on the core must not lose the optimum.
  *   BAND-P2  on well-separated clustered instances whose ROOT GAP ≤ 1%, fixing
- *            leaves n_core ≤ 0.2·N (≥ 80% of candidate medoids eliminated) for
+ *            leaves core.size() ≤ 0.2·N (≥ 80% of candidate medoids eliminated) for
  *            ≥ 90% of qualifying instances.
  *            VERDICT (measured, 36 qualifying instances): mean elimination 80.3%,
  *            min 73.3%, and 77.8% of instances reach ≥ 80%. The ≥ 80% figure is
@@ -69,7 +69,7 @@ TEST_CASE("fixing never removes an optimal medoid (N ≤ 14)", "[fixing][valid]"
     for (index_t m : orc.medoids) REQUIRE(contains(lr.core, m)); // never fixed out.
 
     ++instances;
-    total_fixed_closed += N - lr.n_core;
+    total_fixed_closed += N - static_cast<int>(lr.core.size());
   };
 
   for (unsigned seed = 1; seed <= 20; ++seed) {
@@ -106,7 +106,7 @@ TEST_CASE("reduced-cost fixing eliminates ≥80% of candidates when the gap is t
       const LagrangianResult lr = lagrangian_root(D.data(), c.N, c.k);
       if (lr.gap > gap_thresh) continue; // not a qualifying instance.
       ++qualifying;
-      const double elim = 1.0 - static_cast<double>(lr.n_core) / static_cast<double>(c.N);
+      const double elim = 1.0 - static_cast<double>(lr.core.size()) / static_cast<double>(c.N);
       sum_elim += elim;
       min_elim = std::min(min_elim, elim);
       if (elim >= elim_target) ++met;

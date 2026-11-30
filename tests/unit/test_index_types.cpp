@@ -107,7 +107,6 @@ static_assert(same<decltype(&dtwc::scores::normalized_mutual_info),
 static_assert(same<decltype(dtwc::mip::LagrangianResult::medoids), indices>);
 static_assert(same<decltype(dtwc::mip::LagrangianResult::labels), indices>);
 static_assert(same<decltype(dtwc::mip::LagrangianResult::core), indices>);
-static_assert(same<decltype(dtwc::mip::LagrangianResult::n_core), index_t>);
 static_assert(same<decltype(&dtwc::mip::decode_assignment_nearest),
                    ClusteringResult (*)(std::span<const double>, const dtwc::core::DistanceMatrix &,
                                         std::size_t, index_t, std::string_view)>);
