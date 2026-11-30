@@ -222,7 +222,7 @@ TEST_CASE("Lagrangian root agrees with the exact MIP solver", "[lagrangian][comp
 
     const double tol = 1e-6 * std::max(1.0, std::abs(orc.cost));
     INFO("seed=" << seed << " oracle=" << orc.cost << " LR_UB=" << lr.upper_bound
-                 << " MIP=" << mip_cost << " LR_LB=" << lr.lower_bound << " n_core=" << lr.core.size());
+                 << " MIP=" << mip_cost << " LR_LB=" << lr.lower_bound << " core=" << lr.core.size());
     REQUIRE_THAT(lr.upper_bound, WithinAbs(orc.cost, tol)); // LR primal == optimum
     REQUIRE_THAT(mip_cost, WithinAbs(orc.cost, tol));       // MIP == optimum
     REQUIRE(lr.lower_bound <= orc.cost + tol);              // LR bound valid
