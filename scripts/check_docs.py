@@ -119,7 +119,7 @@ def check_harness() -> list[str]:
         # A skip line fails a non-MAY_SKIP test, and the pass regex is the
         # subject's marker then Catch2's summary, which Catch2 prints only when
         # no case failed or skipped.
-        'FAIL_REGULAR_EXPRESSION "${DTWC_TEST_SKIP_REGEX}" PASS_REGULAR_EXPRESSION "${_pass}"',
+        'FAIL_REGULAR_EXPRESSION "${DTWC_TEST_FAIL_REGEX}" PASS_REGULAR_EXPRESSION "${_pass}"',
         'set(_pass "${ARG_MARKER}(.|[\\r\\n])*${_summary}")',
         "All tests passed \\\\(",
     )

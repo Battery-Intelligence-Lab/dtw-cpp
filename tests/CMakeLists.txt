@@ -16,7 +16,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT
             OR DTWC_ENABLE_SANITIZER_THREAD OR DTWC_ENABLE_SANITIZER_MEMORY))
     add_test(NAME test_codegen_no_calls COMMAND "${Python3_EXECUTABLE}"
              "${CMAKE_SOURCE_DIR}/scripts/codegen_report.py" --no-calls --build-dir "${CMAKE_BINARY_DIR}")
-    set_tests_properties(test_codegen_no_calls PROPERTIES FAIL_REGULAR_EXPRESSION "${DTWC_TEST_SKIP_REGEX}"
+    set_tests_properties(test_codegen_no_calls PROPERTIES FAIL_REGULAR_EXPRESSION "${DTWC_TEST_FAIL_REGEX}"
         PASS_REGULAR_EXPRESSION
         "CODEGEN_NO_CALLS tool=[^ ]+ inner_loops=[1-9][0-9]* families=[1-9][0-9]* missing=none calls=0 verdict=PASS")
 endif()
@@ -114,7 +114,7 @@ if(NOT _dtwc_has_mmap)
              COMMAND $<TARGET_FILE:dtwc_unit_mmap> "~[mmap]"
              WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     set_tests_properties(test_mmap_suite_non_mmap_strict PROPERTIES
-        FAIL_REGULAR_EXPRESSION "${DTWC_TEST_SKIP_REGEX}"
+        FAIL_REGULAR_EXPRESSION "${DTWC_TEST_FAIL_REGEX}"
         PASS_REGULAR_EXPRESSION "All tests passed \\([1-9][0-9]* assertions? in [1-9][0-9]* test cases?\\)")
 endif()
 
@@ -130,7 +130,7 @@ if(NOT (DTWC_ENABLE_HIGHS AND TARGET highs::highs))
              COMMAND $<TARGET_FILE:dtwc_unit_mip> "[lrcore],[lagrangian]~[compare]~[bench]"
              WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
     set_tests_properties(test_lrcore_strict PROPERTIES
-        FAIL_REGULAR_EXPRESSION "${DTWC_TEST_SKIP_REGEX}"
+        FAIL_REGULAR_EXPRESSION "${DTWC_TEST_FAIL_REGEX}"
         PASS_REGULAR_EXPRESSION "All tests passed \\([1-9][0-9]* assertions? in [1-9][0-9]* test cases?\\)")
 endif()
 
@@ -149,7 +149,7 @@ add_test(NAME test_cuda_launch_guards_host
          COMMAND $<TARGET_FILE:dtwc_unit_gpu> "[launch_guard][host]"
          WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 set_tests_properties(test_cuda_launch_guards_host PROPERTIES
-    FAIL_REGULAR_EXPRESSION "${DTWC_TEST_SKIP_REGEX}"
+    FAIL_REGULAR_EXPRESSION "${DTWC_TEST_FAIL_REGEX}"
     PASS_REGULAR_EXPRESSION "All tests passed \\([1-9][0-9]* assertions? in [1-9][0-9]* test cases?\\)")
 
 # Pass 2: group all remaining strict unit tests into 3 fast Catch2 binaries
