@@ -547,6 +547,8 @@ def load_dataset_parquet(
 
     if list_col_idx is not None:
         col = table.column(list_col_idx).to_pylist()
+        if any(s is None for s in col):
+            raise ValueError(f"Column '{schema.field(list_col_idx).name}' holds a NULL series.")
         series = [np.asarray(s, dtype=np.float64) for s in col]
         if name_column is not None:
             if schema.get_field_index(name_column) < 0:
@@ -560,5 +562,5 @@ def load_dataset_parquet(
         return series, names_out
 
     names_out = table.column_names
-    data = np.column_stack([table.column(c).to_numpy() for c in names_out])
+    data = np.column_stack([table.column(c).to_numpy() for c in names_out]).astype(np.float64, copy=False)
     return data, names_out

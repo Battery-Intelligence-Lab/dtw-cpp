@@ -385,6 +385,14 @@ class TestParquet:
         loaded, _ = load_dataset_parquet(p)
         np.testing.assert_allclose(loaded, data, atol=1e-10)
 
+    def test_integer_columns_load_as_float64(self, tmp_path):
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        p = tmp_path / "ints.parquet"
+        pq.write_table(pa.table({"a": pa.array([1, 2], type=pa.int32()), "b": pa.array([3, 4], type=pa.int32())}), str(p))
+        loaded, _ = load_dataset_parquet(p)
+        assert loaded.dtype == np.float64
+
 
 @pytest.mark.skipif(not _has_pyarrow, reason="pyarrow not installed")
 class TestParquetListColumn:
@@ -416,6 +424,14 @@ class TestParquetListColumn:
         np.testing.assert_array_equal(data[0], [1.0, 2.0, 3.0])
         np.testing.assert_array_equal(data[2], [6.0, 7.0, 8.0, 9.0])
         assert names == ["series_0", "series_1", "series_2"]
+
+    def test_a_null_series_is_refused(self, tmp_path):
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        p = tmp_path / "null.parquet"
+        pq.write_table(pa.table({"sequence": pa.array([[1.0, 2.0], None], type=pa.large_list(pa.float64()))}), str(p))
+        with pytest.raises(ValueError, match="NULL series"):
+            load_dataset_parquet(p)
 
     def test_explicit_column_and_name_column(self, tmp_path):
         p = tmp_path / "rides.parquet"
