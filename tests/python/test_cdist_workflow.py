@@ -112,7 +112,7 @@ class TestCdist:
 
     def test_gpu_and_hybrid_cdist_when_available(self):
         if not dtwcpp.gpu_available():
-            return
+            pytest.skip("no GPU")
         rng = np.random.default_rng(77)
         X = rng.normal(size=(6, 20))
         Y = rng.normal(loc=1.5, size=(15, 20))

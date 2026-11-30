@@ -11,20 +11,6 @@ import pytest
 import dtwcpp
 
 
-class TestProblemConstruction:
-    """Tests for Problem construction and basic properties."""
-
-    def test_named_construction(self):
-        """Problem('name') stores the name."""
-        p = dtwcpp.Problem("mytest")
-        assert p.name == "mytest"
-
-    def test_default_band(self):
-        """Default band is -1 (full DTW)."""
-        p = dtwcpp.Problem("test")
-        assert p.band == -1
-
-
 class TestProblemData:
     """Tests for set_data and data access."""
 

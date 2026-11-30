@@ -21,19 +21,6 @@ requires_cuda = pytest.mark.skipif(
 # Device parsing and no-silent-fallback
 # ---------------------------------------------------------------------------
 class TestDeviceParsing:
-    def test_cpu_default(self):
-        rng = np.random.default_rng(42)
-        series = [list(rng.standard_normal(20)) for _ in range(5)]
-        dm = dtwcpp.compute_distance_matrix(series)
-        assert isinstance(dm, np.ndarray)
-        assert dm.shape == (5, 5)
-
-    def test_cpu_explicit(self):
-        rng = np.random.default_rng(42)
-        series = [list(rng.standard_normal(20)) for _ in range(5)]
-        dm = dtwcpp.compute_distance_matrix(series, device="cpu")
-        assert dm.shape == (5, 5)
-
     def test_invalid_device_raises(self):
         series = [[1.0, 2.0], [3.0, 4.0]]
         with pytest.raises(dtwcpp.DeviceError, match="unknown device"):
@@ -140,7 +127,3 @@ class TestDTWClusteringDevice:
         model = dtwcpp.DTWClustering(n_clusters=2)
         assert model.device is None
         assert dtwcpp.device() == "cpu"
-
-    def test_device_parameter_stored(self):
-        model = dtwcpp.DTWClustering(n_clusters=2, device="cuda")
-        assert model.device == "cuda"

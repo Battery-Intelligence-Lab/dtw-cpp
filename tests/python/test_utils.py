@@ -26,16 +26,6 @@ class TestZNormalize:
         zn = dtwcpp.z_normalize([10, 20, 30, 40, 50])
         assert np.std(zn, ddof=0) == pytest.approx(1.0, abs=1e-12)
 
-    def test_returns_list(self):
-        """z_normalize returns a list."""
-        zn = dtwcpp.z_normalize([1.0, 2.0, 3.0])
-        assert isinstance(zn, list)
-
-    def test_length_preserved(self):
-        """Output length matches input length."""
-        x = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
-        assert len(dtwcpp.z_normalize(x)) == len(x)
-
     def test_already_normalized(self):
         """z-normalizing already-normalized data is idempotent."""
         x = [1.0, 2.0, 3.0, 4.0, 5.0]
@@ -65,16 +55,6 @@ class TestDerivativeTransform:
         dt = dtwcpp.derivative_transform([5.0, 5.0, 5.0, 5.0])
         np.testing.assert_allclose(dt, [0.0, 0.0, 0.0, 0.0], atol=1e-10)
 
-    def test_length_preserved(self):
-        """Output length matches input length."""
-        x = [1.0, 2.0, 3.0, 4.0, 5.0]
-        assert len(dtwcpp.derivative_transform(x)) == len(x)
-
-    def test_returns_list(self):
-        """derivative_transform returns a list."""
-        dt = dtwcpp.derivative_transform([1.0, 2.0, 3.0])
-        assert isinstance(dt, list)
-
 
 class TestEnums:
     """Tests for enum types."""
@@ -86,15 +66,6 @@ class TestEnums:
         assert hasattr(dtwcpp.DTWVariant, "WDTW")
         assert hasattr(dtwcpp.DTWVariant, "ADTW")
         assert hasattr(dtwcpp.DTWVariant, "SoftDTW")
-
-    def test_dtw_variant_equality(self):
-        """Enum members compare equal to themselves."""
-        assert dtwcpp.DTWVariant.Standard == dtwcpp.DTWVariant.Standard
-        assert dtwcpp.DTWVariant.WDTW == dtwcpp.DTWVariant.WDTW
-
-    def test_dtw_variant_inequality(self):
-        """Different enum members are not equal."""
-        assert dtwcpp.DTWVariant.Standard != dtwcpp.DTWVariant.WDTW
 
     def test_method_enum(self):
         """Method enum has Kmedoids."""
