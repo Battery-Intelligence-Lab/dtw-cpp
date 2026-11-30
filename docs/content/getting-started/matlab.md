@@ -30,11 +30,12 @@ cmake -S . -B build-mex -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=c
 cmake --build build-mex --target dtwc_mex -j
 ```
 
-Then add both the `+dtwc` package folder and the compiled MEX output directory to MATLAB (run `docs/examples/quickstart.m` with the repository root as your current folder):
+Then add the `+dtwc` package folder, the compiled MEX output directory (`build/bin` for the first build, `build-mex/bin` for the Clang + Ninja build) and `docs/examples` to MATLAB, and run the quickstart with the repository root as your current folder (it reads `tests/conformance/data/conformance_series.csv` relative to it):
 
 ```matlab
 addpath('bindings/matlab');
-addpath('build-mex/bin');
+addpath('build/bin');          % build-mex/bin for the Clang + Ninja build
+addpath('docs/examples');
 quickstart;
 ```
 
