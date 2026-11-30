@@ -28,6 +28,7 @@
 #include "base/error.hpp"
 #include "cli/config.hpp"
 
+#include "../support/cli_process.hpp"
 #include "../support/scratch_directory.hpp"
 
 #include <algorithm>
@@ -45,35 +46,16 @@
 #include <utility>
 #include <vector>
 
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <Windows.h>
-#elif defined(__APPLE__)
-#include <cstdint>
-#include <mach-o/dyld.h>
-#include <sys/wait.h>
-#else
-#include <sys/wait.h>
-#endif
-
 namespace fs = std::filesystem;
+using dtwc::test_support::cli_executable;
+using dtwc::test_support::CommandResult;
+using dtwc::test_support::read_text;
+using dtwc::test_support::run;
 using dtwc::test_support::ScratchDirectory;
 
 namespace {
 
 fs::path conformance_dir() { return fs::path{ DTWC_TEST_DATA_DIR }.parent_path() / "tests" / "conformance"; }
-
-std::string read_text(const fs::path &path)
-{
-  std::ifstream input(path, std::ios::binary);
-  REQUIRE(input.good());
-  return { std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>() };
-}
 
 std::vector<std::string> lines_of(const std::string &text)
 {
@@ -132,64 +114,7 @@ struct CapturedStderr
   ~CapturedStderr() { std::cerr.rdbuf(previous); }
 };
 
-// ---- the real dtwc_cl (as tests/unit/unit_test_cli_checkpoint.cpp drives it) ----
-
-/// Directory holding this test executable, which is also where dtwc_cl is linked.
-fs::path executable_directory()
-{
-#ifdef _WIN32
-  std::wstring buffer(4096, L'\0');
-  const DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
-  REQUIRE(length > 0);
-  REQUIRE(length < buffer.size());
-  return fs::path(buffer.substr(0, length)).parent_path();
-#elif defined(__APPLE__)
-  std::uint32_t size = 0;
-  _NSGetExecutablePath(nullptr, &size); // reports the required size
-  std::string buffer(size, '\0');
-  REQUIRE(_NSGetExecutablePath(buffer.data(), &size) == 0);
-  return fs::canonical(fs::path(buffer.c_str())).parent_path();
-#else
-  return fs::canonical("/proc/self/exe").parent_path();
-#endif
-}
-
-fs::path cli_executable()
-{
-  fs::path candidate = executable_directory() / "dtwc_cl";
-  if (!fs::exists(candidate)) candidate.replace_extension(".exe");
-  INFO("dtwc_cl not found next to the test executable: " << candidate.string());
-  REQUIRE(fs::is_regular_file(candidate));
-  return candidate;
-}
-
-struct CommandResult
-{
-  int exit_code{ 0 };
-  std::string out;
-  std::string err;
-};
-
-/// Run a command, capturing its streams through files (the one capture route
-/// that behaves the same under cmd.exe and a POSIX shell).
-CommandResult run(const std::vector<std::string> &argv, const fs::path &scratch)
-{
-  const fs::path out_path = scratch / "stdout.txt";
-  const fs::path err_path = scratch / "stderr.txt";
-  std::string command;
-  for (const auto &argument : argv) command += '"' + argument + "\" ";
-  command += "> \"" + out_path.string() + "\" 2> \"" + err_path.string() + '"';
-#ifdef _WIN32
-  command = '"' + command + '"'; // cmd.exe /C strips the outer quote pair
-#endif
-  const int status = std::system(command.c_str());
-#ifdef _WIN32
-  const int exit_code = status;
-#else
-  const int exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
-#endif
-  return { exit_code, read_text(out_path), read_text(err_path) };
-}
+// ---- the real dtwc_cl ----
 
 std::string trimmed(const std::string &text)
 {
