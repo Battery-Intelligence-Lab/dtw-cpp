@@ -5,6 +5,9 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   # Linux x86_64 CLI release archive builds in quay.io/pypa/manylinux_2_28_x86_64
   # (AlmaLinux 8, glibc 2.28 / GLIBCXX_3.4.25) with Clang + LLVM libomp bundled

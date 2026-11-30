@@ -6,11 +6,8 @@ on:
     branches: [main, develop]
   workflow_dispatch:
 
-# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 jobs:
   # Build, test, and verify docs for the triggering ref (`main` at `/`, `develop` at `/dev/`).
@@ -316,6 +313,10 @@ jobs:
   publish:
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
     needs: [build, build-sibling]
+    # Only this job deploys to GitHub Pages.
+    permissions:
+      pages: write
+      id-token: write
     concurrency:
       group: pages
       cancel-in-progress: false

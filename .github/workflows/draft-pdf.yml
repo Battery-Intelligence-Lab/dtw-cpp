@@ -7,6 +7,10 @@ on:
   pull_request:
     paths: 
     - 'joss/**'
+
+permissions:
+  contents: read
+
 jobs:
   paper:
     runs-on: ubuntu-latest
