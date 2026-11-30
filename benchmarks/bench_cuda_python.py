@@ -42,10 +42,12 @@ def bench(n_series, length, band=-1, n_repeats=3):
             t0 = time.perf_counter()
             dm_gpu = dtwcpp.compute_distance_matrix(series, band=band, device="cuda")
             times_gpu.append(time.perf_counter() - t0)
-        # Verify correctness
+        # Verify correctness. The GPU route resolves its precision to FP32 on
+        # consumer GPUs (Auto), so compare relative to the distances' size.
         max_diff = np.max(np.abs(dm_cpu - dm_gpu))
-        if max_diff > 1e-8:
-            print(f"  WARNING: max GPU-CPU diff = {max_diff:.2e}")
+        if max_diff > 1e-4 * np.max(np.abs(dm_cpu)):
+            print(f"  WARNING: max GPU-CPU diff = {max_diff:.2e} "
+                  f"(largest distance {np.max(np.abs(dm_cpu)):.2e})")
 
     cpu_median = float(np.median(times_cpu))
     gpu_median = float(np.median(times_gpu)) if times_gpu else None
