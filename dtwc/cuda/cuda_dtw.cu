@@ -875,6 +875,9 @@ struct CachedHostBuffer {
       return pinned.get();
 
     if (prefer_pinned) {
+      // Release the smaller buffer first: its contents are never kept, and both together may pass the page-lock limit.
+      pinned.reset();
+      capacity = 0;
       auto new_pinned = pinned_alloc_nothrow<T>(count);
       if (new_pinned) {
         pinned = std::move(new_pinned);
