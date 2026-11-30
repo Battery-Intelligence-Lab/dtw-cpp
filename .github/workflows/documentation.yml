@@ -131,9 +131,9 @@ jobs:
         run: |
           printf '#!/bin/sh\nexec llvm-cov-18 gcov "$@"\n' > /tmp/llvm-gcov.sh
           chmod +x /tmp/llvm-gcov.sh
-          lcov --gcov-tool /tmp/llvm-gcov.sh --directory . --capture --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused,source,range
-          lcov --remove coverage.info '*/tests/*' '*/extern/*' '*/_deps/*' '/usr/*' '*/catch2/*' --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused,source,range
-          lcov --list coverage.info --ignore-errors inconsistent,mismatch,negative,unused,source,range
+          lcov --gcov-tool /tmp/llvm-gcov.sh --directory . --capture --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused,source,range,format,unsupported,count
+          lcov --remove coverage.info '*/tests/*' '*/extern/*' '*/_deps/*' '/usr/*' '*/catch2/*' --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused,source,range,format,unsupported,count
+          lcov --list coverage.info --ignore-errors inconsistent,mismatch,negative,unused,source,range,format,unsupported,count
         working-directory: build_dir
 
       - name: Upload coverage to Codecov
@@ -144,7 +144,7 @@ jobs:
           fail_ci_if_error: false
 
       - name: Generate LCOV HTML report
-        run: genhtml coverage.info -o Coverage --ignore-errors inconsistent,mismatch,negative,unused,source,range
+        run: genhtml coverage.info -o Coverage --ignore-errors inconsistent,mismatch,negative,unused,source,range,format,unsupported,count
         working-directory: build_dir
 
       - run: mv ./build_dir/Coverage ./docs/public/Coverage
@@ -292,9 +292,9 @@ jobs:
         run: |
           printf '#!/bin/sh\nexec llvm-cov-18 gcov "$@"\n' > /tmp/llvm-gcov.sh
           chmod +x /tmp/llvm-gcov.sh
-          lcov --gcov-tool /tmp/llvm-gcov.sh --directory . --capture --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused,source,range
-          lcov --remove coverage.info '*/tests/*' '*/extern/*' '*/_deps/*' '/usr/*' '*/catch2/*' --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused,source,range
-          genhtml coverage.info -o Coverage --ignore-errors inconsistent,mismatch,negative,unused,source,range
+          lcov --gcov-tool /tmp/llvm-gcov.sh --directory . --capture --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused,source,range,format,unsupported,count
+          lcov --remove coverage.info '*/tests/*' '*/extern/*' '*/_deps/*' '/usr/*' '*/catch2/*' --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused,source,range,format,unsupported,count
+          genhtml coverage.info -o Coverage --ignore-errors inconsistent,mismatch,negative,unused,source,range,format,unsupported,count
           mv ./Coverage ../docs/public/Coverage
 
       - name: Check internal links in sibling site
