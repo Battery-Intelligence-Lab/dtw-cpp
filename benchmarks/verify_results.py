@@ -132,14 +132,16 @@ def verify_single(
     true_labels_map = load_ucr_labels(true_path)
     pred_labels_map = load_predicted_labels(pred_path)
 
-    # Align on common names
-    common_names = sorted(set(true_labels_map) & set(pred_labels_map))
-    if not common_names:
-        print(f"ERROR: no common names between {true_path} and {pred_path}")
+    # Both files must name the same rows: a truncated labels file or the wrong
+    # truth file must not pass on the rows they happen to share.
+    if set(true_labels_map) != set(pred_labels_map):
+        print(f"ERROR: row names differ: {true_path} has {len(true_labels_map)} rows, "
+              f"{pred_path} has {len(pred_labels_map)}")
         return False, 0.0
 
-    true_vec = [true_labels_map[n] for n in common_names]
-    pred_vec = [pred_labels_map[n] for n in common_names]
+    names = sorted(true_labels_map)
+    true_vec = [true_labels_map[n] for n in names]
+    pred_vec = [pred_labels_map[n] for n in names]
 
     ari = adjusted_rand_index(true_vec, pred_vec)
 
@@ -154,7 +156,7 @@ def verify_single(
     label = name or pred_path.stem
     detail = f"k={k}" if k is not None else ""
 
-    print(f"[{status}] {label} {detail}  ARI={ari:.4f}  (threshold={threshold:.2f}, n={len(common_names)})")
+    print(f"[{status}] {label} {detail}  ARI={ari:.4f}  (threshold={threshold:.2f}, n={len(names)})")
     return passed, ari
 
 
