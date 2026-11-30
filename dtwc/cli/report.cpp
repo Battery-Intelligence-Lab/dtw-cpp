@@ -421,13 +421,9 @@ std::string command_of(const Config &config, Method method)
     if (equals == std::string::npos) continue;
     const std::string key = given[i].substr(0, equals);
     std::string value = given[i].substr(equals + 3);
-    // CLI11 writes a one-character string as 'c' and one of over 100 characters with a backslash (a long Windows path)
-    // as '''...''': TOML literals, whose single quotes cmd.exe hands on to dtwc_cl as part of the value. TOML basic
-    // strings double backslashes (`\\`), whereas sh, cmd.exe, and PowerShell take a single backslash inside `"..."`.
-    if (value.size() >= 3 && value.front() == '\'' && value.back() == '\'') {
-      const std::size_t quotes = value.size() >= 6 && value.compare(0, 3, "'''") == 0 ? 3 : 1;
-      value = '"' + value.substr(quotes, value.size() - 2 * quotes) + '"';
-    } else if (value.size() >= 2 && value.front() == '"' && value.back() == '"') {
+    // to_config_text writes every string as a TOML basic string, which doubles backslashes, whereas sh, cmd.exe, and
+    // PowerShell take a single backslash inside `"..."`.
+    if (value.size() >= 2 && value.front() == '"' && value.back() == '"') {
       std::string unescaped = "\"";
       for (std::size_t p = 1; p + 1 < value.size(); ++p) {
         if (value[p] == '\\' && p + 2 < value.size()) {
@@ -445,6 +441,8 @@ std::string command_of(const Config &config, Method method)
         }
         unescaped += value[p];
       }
+      // A backslash run that ends the value would escape the closing quote: double it.
+      unescaped.append(unescaped.size() - 1 - unescaped.find_last_not_of('\\'), '\\');
       unescaped += '"';
       value = std::move(unescaped);
     }

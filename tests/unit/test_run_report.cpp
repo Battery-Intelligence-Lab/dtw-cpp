@@ -213,23 +213,21 @@ TEST_CASE("The fill is a stage of its own for PAM, Lloyd's k-medoids and CLARA o
   CHECK(stages_of(dtwc::Method::Hierarchical, "hierarchical") == inside);
 }
 
-TEST_CASE("The report's command row double-quotes what the key table writes as a TOML literal, which cmd.exe would "
-          "hand on with its single quotes",
-          "[run][report]")
+TEST_CASE("The report's command row double-quotes each string as sh, cmd.exe and PowerShell read it", "[run][report]")
 {
   dtwc::Config config;
-  // Never opened: command_of only spells the keys. The key table writes a string of over 100 characters with a
-  // backslash as '''...''' and a one-character string as 'x'.
+  // Never opened: command_of only spells the keys. A path ending in a backslash would escape its closing quote.
   const std::string long_path = "C:\\" + std::string(100, 'd') + "\\series.csv";
   config.input = long_path;
+  config.output = "out\\";
   config.name = "x";
   config.k = 3;
   const std::string command = dtwc::detail::command_of(config, dtwc::Method::PAM);
   CHECK_THAT(command, ContainsSubstring(" --input \"" + long_path + "\""));
+  CHECK_THAT(command, ContainsSubstring(" --output \"out\\\\\""));
   CHECK_THAT(command, ContainsSubstring(" --name \"x\""));
   CHECK_THAT(command, ContainsSubstring(" --n-clusters 3"));
   CHECK_THAT(command, ContainsSubstring(" --method \"pam\""));
-  CHECK_THAT(command, !ContainsSubstring("'"));
 }
 
 TEST_CASE("report = false: no report text and no report file, the results as ever", "[run][report]")
