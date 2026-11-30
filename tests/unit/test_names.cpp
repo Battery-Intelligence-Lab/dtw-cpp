@@ -3,10 +3,9 @@
  * @brief Pins every string <-> enum table (base/names.hpp) against the spellings
  *        the front ends accept today.
  *
- * @details The oracle is transcribed from the parsers the tables replace, not from
- * the tables: dtwc_cl's CLI11 CheckedTransformer maps (dtwc_cl.cpp, the options
- * block of run_cli_main) and MATLAB's hand-written parsers (dtwc_mex.cpp,
- * parse_missing_strategy and its siblings). Per table it checks the
+ * @details The oracle is the spellings the front ends accept (the v1 CLI's
+ * option values and MATLAB's hand-written parsers, dtwc_mex.cpp), written out
+ * here, not read back from the tables. Per table it checks the
  * canonical name of every value, that every alias reads as its value, that the
  * table holds nothing else, that case is ignored, and the error text.
  *
@@ -18,7 +17,6 @@
 #include <catch2/matchers/catch_matchers_exception.hpp>
 
 #include "algorithms/hierarchical.hpp"
-#include "algorithms/one_batch_pam.hpp"
 #include "base/error.hpp"
 #include "base/names.hpp"
 #include "cli/config.hpp"
@@ -127,7 +125,7 @@ TEST_CASE("distance tables: metric, variant, mv-mode, missing strategy", "[names
   CHECK_THROWS_AS(dtwc::name_of(metric_names, static_cast<MetricType>(99)), dtwc::InvalidInput);
 }
 
-TEST_CASE("dtype, linkage and OneBatchPAM weighting tables", "[names]")
+TEST_CASE("dtype and linkage tables", "[names]")
 {
   using dtwc::core::Precision;
   check_table(dtwc::core::precision_names, { { "float32", Precision::Float32 }, { "float64", Precision::Float64 } },

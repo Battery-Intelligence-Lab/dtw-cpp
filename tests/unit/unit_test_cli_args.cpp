@@ -3,12 +3,10 @@
  * @brief dtwc_cl's run-time contracts, pinned where they now live: cli::bind()
  *        (through parse_config), dtwc::run() and its Parquet metadata planner.
  *
- * @details This file used to compile dtwc_cl.cpp with DTWC_CL_NO_MAIN to
- * reach its file-local helpers. Those helpers are gone: the device grammar is
- * detail::parse_device, the selectors are types, and the pipeline is run(). The
- * contracts they carried are asserted here through the production entry points;
- * the device matrix is test_run_resolution.cpp's, and the streamed Parquet
- * names are checked by the real-binary tests of Arrow builds.
+ * @details The contracts are asserted through the production entry points: the
+ * device grammar is detail::parse_device, the selectors are types, and the
+ * pipeline is run(). The device matrix is test_run_resolution.cpp's, and the
+ * streamed Parquet names are checked by the real-binary tests of Arrow builds.
  *
  * @author Volkan Kumtepeli
  * @date 07 Jul 2026
