@@ -164,8 +164,7 @@ def cmake_cache_facts(build_dir: Path) -> dict[str, object]:
     if not cache.is_file():
         return facts
     facts["present"] = True
-    wanted = ("CMAKE_BUILD_TYPE", "CMAKE_CXX_COMPILER", "CMAKE_CXX_FLAGS",
-              "CMAKE_CXX_FLAGS_RELEASE", "CMAKE_CXX_STANDARD", "CMAKE_GENERATOR")
+    wanted = ("CMAKE_BUILD_TYPE", "CMAKE_CXX_COMPILER", "CMAKE_CXX_STANDARD", "CMAKE_GENERATOR")
     options: dict[str, str] = {}
     try:
         for line in cache.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -173,8 +172,8 @@ def cmake_cache_facts(build_dir: Path) -> dict[str, object]:
                 continue
             key, value = line.split("=", 1)
             name, _, entry_type = key.partition(":")
-            if name in wanted:
-                facts[name.lower()] = value.strip()
+            if name in wanted or (name.startswith("CMAKE_CXX_FLAGS") and entry_type != "INTERNAL"):
+                facts[name.lower()] = value.strip()  # the flags of every build type, not only Release
             elif name.startswith("DTWC_") and entry_type != "INTERNAL":
                 # INTERNAL entries are CMake's own UI hints (DTWC_ARCH_LEVEL-STRINGS),
                 # not options anyone set.
