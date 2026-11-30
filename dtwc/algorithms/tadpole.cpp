@@ -122,9 +122,9 @@ namespace algorithms {
   double tadpole_auto_dc(Problem &prob, double percentile)
   {
     const index_t N = prob.size();
-    if (N < 2) return 1.0; // degenerate: any positive dc
-    if (percentile <= 0.0 || percentile >= 100.0)
+    if (!(percentile > 0.0 && percentile < 100.0))
       throw InvalidInput("tadpole_auto_dc: percentile must be in (0, 100).");
+    if (N < 2) return 1.0; // degenerate: any positive dc
 
     // Deterministic evenly spaced subsample of min(N, 64) series across [0, N): every
     // series when N <= 64 (s * N / N = s), and for larger N the whole dataset rather
@@ -471,7 +471,7 @@ namespace algorithms {
     std::vector<index_t> by_gamma(N);
     std::iota(by_gamma.begin(), by_gamma.end(), index_t{ 0 });
     std::sort(by_gamma.begin(), by_gamma.end(), [&](index_t a, index_t b) {
-      return gamma[a] != gamma[b] ? gamma[a] > gamma[b] : a < b;
+      return gamma[a] != gamma[b] ? gamma[a] > gamma[b] : higher_density(a, b, rho);
     });
 
     std::vector<char> is_center(N, 0);

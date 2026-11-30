@@ -132,7 +132,7 @@ core::ClusteringResult oracle_dp(Problem& prob, int k, double dc)
   for (int i = 0; i < N; ++i) g[i] = static_cast<double>(rho[i]) * delta[i];
   std::vector<index_t> bg(N);
   std::iota(bg.begin(), bg.end(), 0);
-  std::sort(bg.begin(), bg.end(), [&](index_t a, index_t b) { return g[a] != g[b] ? g[a] > g[b] : a < b; });
+  std::sort(bg.begin(), bg.end(), [&](index_t a, index_t b) { return g[a] != g[b] ? g[a] > g[b] : higher(a, b); });
 
   std::vector<index_t> label(N, -1), col(k);
   std::vector<char> isc(N, 0);
@@ -287,6 +287,25 @@ TEST_CASE("TADPole: edge cases (k=1, k=N, N=1, identical series)", "[tadpole][ed
     std::sort(ls.begin(), ls.end());
     ls.erase(std::unique(ls.begin(), ls.end()), ls.end());
     REQUIRE(static_cast<int>(ls.size()) == N);
+  }
+  SECTION("a gamma tie goes to the denser point") {
+    // Banded DTW is not transitive at distance 0: d(0,1) = d(1,2) = 0 but d(0,2) = 1, so with
+    // dc = 0.5 rho = {1, 2, 1} and every gamma is 0. The densest series 1 must still be the centre.
+    std::vector<std::vector<data_t>> v{ { 0, 0, 0, 1 }, { 0, 0, 1, 1 }, { 0, 1, 1, 1 } };
+    std::vector<std::string> nm{ "a", "b", "c" };
+    Problem prob("gamma_tie");
+    prob.set_data(Data(std::move(v), std::move(nm)));
+    prob.set_band(1);
+    const auto res = algorithms::tadpole(prob, 1, 0.5, true);
+    REQUIRE(res.medoid_indices == std::vector<index_t>{ 1 });
+    REQUIRE(res.total_cost == 0.0);
+  }
+  SECTION("tadpole_auto_dc refuses a percentile outside (0, 100), whatever N") {
+    Problem one("one_series");
+    one.set_data(Data(std::vector<std::vector<data_t>>{ { 1.0, 2.0 } }, std::vector<std::string>{ "only" }));
+    REQUIRE_THROWS_AS(algorithms::tadpole_auto_dc(one, -5.0), InvalidInput);
+    Problem several = make_clusters(10, 2, 8, 2);
+    REQUIRE_THROWS_AS(algorithms::tadpole_auto_dc(several, std::numeric_limits<double>::quiet_NaN()), InvalidInput);
   }
   SECTION("N = 1") {
     std::vector<std::vector<data_t>> v{ { 1.0, 2.0, 3.0 } };
