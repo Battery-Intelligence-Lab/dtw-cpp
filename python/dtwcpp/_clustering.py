@@ -71,6 +71,7 @@ def _precomputed_matrix(X, *, square=False, n_train=None):
             raise InvalidInput("precomputed training distance matrix must be symmetric")
         if not np.allclose(np.diag(matrix), 0.0, rtol=0.0, atol=1e-12):
             raise InvalidInput("precomputed training distance matrix must have a zero diagonal")
+        matrix = 0.5 * (matrix + matrix.T)  # symmetric to the tolerance above; C++ asks for exactly
     return np.ascontiguousarray(matrix)
 
 
@@ -327,8 +328,10 @@ class DTWClustering(ClusterMixin, TransformerMixin, BaseEstimator):
         from dtwcpp._api import Dataset, _float64, _series, _to_data
         settings = dict(getattr(self, "_fit_distance_", None) or {**self._distance(), "mv_mode": self.mv_mode})
         ndim = int(getattr(self, "_ndim_", 1))
+        if isinstance(X, Dataset):
+            X = X.as_data()
         if ndim > 1:
-            if isinstance(X, (_dtwcpp_core.Data, Dataset)):
+            if isinstance(X, _dtwcpp_core.Data):
                 query_data = _to_data(X, dtype="float64")
                 if query_data.ndim != ndim:
                     raise ValueError(
@@ -381,11 +384,15 @@ class DTWClustering(ClusterMixin, TransformerMixin, BaseEstimator):
             )
             return distance.cdist(query_data, center_data, device="cpu", **settings)
 
-        queries, _ = _series(X)
+        if isinstance(X, _dtwcpp_core.Data):
+            queries = [np.asarray(X.series(i), dtype=np.float64) for i in range(X.size)]
+        else:
+            queries, _ = _series(X)
         n_features = getattr(self, "n_features_in_", None)
-        if n_features is not None and any(row.size != n_features for row in queries):
+        bad = next((row.size for row in queries if row.size != n_features), None)
+        if n_features is not None and bad is not None:
             raise ValueError(
-                f"X has {queries[0].size} features, but DTWClustering is expecting "
+                f"X has {bad} features, but DTWClustering is expecting "
                 f"{n_features} features as input.")
         D = distance.cdist(queries, self.cluster_centers_, device="cpu", **settings)
         if _is_soft_dtw(settings["variant"]):

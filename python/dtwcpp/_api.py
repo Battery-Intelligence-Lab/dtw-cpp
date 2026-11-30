@@ -63,8 +63,7 @@ def _preprocess_table_source(source):
 
 def _series(source, skip_rows=0):
     """Already-read series as C++ takes them: one 1-D float64 array per series,
-    and their names. The one conversion behind cluster(), load(),
-    Problem.set_data, compute_distance_matrix and DTWClustering.
+    and their names. The conversion behind _to_data and DTWClustering.transform.
 
     A 2-D array holds one series per row and a list or tuple one per element, of
     any lengths; both are named by their ordinals. The ``skip_rows`` leading series
@@ -128,9 +127,12 @@ def _to_data(source, *, skip_rows=0, skip_cols=0, names=None, ndim=None, dtype=N
     rows = None
     df_names = None
     if isinstance(source, _dtwcpp_core.Data):
+        if ndim is None:  # a Data keeps its own ndim and dtype unless the caller names others
+            eff_ndim = source.ndim
+        if dtype is None:
+            eff_dtype = "float32" if source.is_f32() else "float64"
         if (skip_rows == 0 and skip_cols == 0 and names is None
-                and (ndim is None or source.ndim == eff_ndim)
-                and (dtype is None or source.is_f32() == (eff_dtype == "float32"))):
+                and source.ndim == eff_ndim and source.is_f32() == (eff_dtype == "float32")):
             return source
         names = None if names is None else list(names)  # a bad names fails before the series are copied
         rows = [np.asarray(source.series(i), dtype=np.float64) for i in range(skip_rows, source.size)]

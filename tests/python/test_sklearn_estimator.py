@@ -57,6 +57,32 @@ def test_precomputed_fit_and_rectangular_query_both_work():
     )
 
 
+def test_precomputed_accepts_a_matrix_symmetric_to_rounding():
+    D = dtwcpp.compute_distance_matrix(separated_series().tolist())
+    D[1, 0] = np.nextafter(D[0, 1], np.inf)
+    estimator = DTWClustering(n_clusters=2, metric="precomputed").fit(D)
+    assert estimator.labels_.shape == (10,)
+
+
+def test_multivariate_float32_data_keeps_its_channels():
+    rng = np.random.default_rng(3)
+    series = rng.normal(size=(6, 5, 2))
+    series[3:] += 6.0
+    data = dtwcpp.Data.from_float32(series.reshape(6, -1).tolist(), [str(i) for i in range(6)], ndim=2)
+    est = DTWClustering(n_clusters=2).fit(data)
+    assert est.cluster_centers_[0].ndim == 2
+    np.testing.assert_array_equal(est.predict(data), est.labels_)
+
+
+def test_univariate_dataset_and_data_are_queries_as_they_are_fit_inputs():
+    ds = dtwcpp.load(separated_series())
+    est = DTWClustering(n_clusters=2).fit(ds)
+    np.testing.assert_array_equal(est.predict(ds), est.labels_)
+    np.testing.assert_array_equal(est.predict(ds.as_data()), est.labels_)
+    with pytest.raises(ValueError, match="X has 7 features"):
+        est.transform([np.ones(est.n_features_in_), np.ones(7)])
+
+
 def test_sklearn_common_estimator_contract():
     pytest.importorskip("sklearn")
     from sklearn.utils.estimator_checks import check_estimator
