@@ -1384,7 +1384,7 @@ std::pair<bool, detail::KernelPath> select_route(size_t max_L, size_t num_pairs,
       (void)cudaGetLastError();
       free_bytes = device.total_global_mem;
     }
-    const size_t budget = std::max<size_t>(free_bytes / 2, device.total_global_mem / 4);
+    const size_t budget = free_bytes / 2;
     warptile_border_fits = (border_bytes <= budget);
   }
 
