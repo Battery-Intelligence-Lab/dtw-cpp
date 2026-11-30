@@ -111,6 +111,9 @@ def cdist(
         (uses :func:`dtwcpp.device`).
     gpu_precision : str, default='auto'
         GPU kernel precision (``'auto'``, ``'fp32'``, or ``'fp64'``).
+    gpu_share : float, default=-1.0
+        ``device='cpu+gpu'``: the GPU's share of the work it splits with the CPU; -1
+        measures it, a value in [0, 1] forces it so a run repeats (see :func:`dtwcpp.cluster`).
     fallback : bool, default=False
         A GPU request that cannot be honoured (no GPU backend or device, a variant,
         missing-data strategy, precision or number of features the kernels lack) runs

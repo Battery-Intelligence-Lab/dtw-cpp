@@ -174,7 +174,8 @@ def compute_distance_matrix(
     Parameters
     ----------
     series : Dataset, Data, 2-D/3-D array, list of 1-D series, DataFrame, or Arrow array
-        Any form :func:`cluster` accepts (including a :class:`Dataset` from :func:`load`).
+        Any form listed here, including a :class:`Dataset` from :func:`load`; a file
+        path is not taken (:func:`cdist` reads one).
     band : int, default=-1
         Sakoe-Chiba band width (-1 = full DTW).
     metric : str, default='l1'

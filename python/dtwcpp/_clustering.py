@@ -95,7 +95,7 @@ class DTWClustering(ClusterMixin, TransformerMixin, BaseEstimator):
         Rousseeuw 2021), ``"onebatch"``, ``"clara"``, ``"kmedoids"``,
         ``"mip"``, ``"lrcore"``, ``"hierarchical"``, ``"tadpole"`` or
         ``"auto"``. With ``metric="precomputed"`` the methods that compute their
-        own distances (onebatch, clara, tadpole) are refused.
+        own distances (auto, onebatch, clara, tadpole) are refused.
     variant : str, default="standard"
         DTW variant: ``"standard"``, ``"ddtw"``, ``"wdtw"``, ``"adtw"``,
         ``"softdtw"``, ``"msm"`` or ``"twe"``.
