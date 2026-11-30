@@ -65,6 +65,7 @@ jobs:
           -DDTWC_ENABLE_HIGHS=ON
           -DDTWC_ENABLE_GUROBI=OFF
           -DDTWC_BUILD_TESTING=OFF
+          -DDTWC_ARCH_LEVEL=v3
           -DCMAKE_BUILD_TYPE=Release
 
       - name: Build MEX
