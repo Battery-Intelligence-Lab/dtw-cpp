@@ -98,7 +98,7 @@ std::size_t scratch_bytes(const DistanceConfig &c, std::size_t length)
   if (c.band >= 0 && length > static_cast<std::size_t>(c.band) + 1) dp = static_cast<std::size_t>(c.band) + 1 + length;
   dp *= value;
   if (c.variant.mv_mode == MVMode::Independent && c.ndim > 1) return 2 * length * value + dp; // cx, cy (warping.hpp)
-  const std::size_t lanes = c.ndim == 1 ? 2 * length * dtw_lanes<T> * value : 0;
+  const std::size_t lanes = c.ndim == 1 ? 3 * length * dtw_lanes<T> * value : 0;
   switch (c.missing) {
   case MissingStrategy::ZeroCost:
   case MissingStrategy::AROW: return lanes + dp;
@@ -116,7 +116,8 @@ std::size_t scratch_bytes(const DistanceConfig &c, std::size_t length)
   case DTWVariant::TWE: return length == 0 ? 0 : 3 * (length + 1) * value; // prev_buf, curr_buf, step_y_buf (twe.hpp)
   case DTWVariant::Standard: break;
   }
-  // The lanes (resolve_dtw_block_fn): y_buf and s_buf, a row of dtw_lanes<T> values a time step each.
+  // The lanes (resolve_dtw_block_fn): y_buf, s_buf and end_buf (ragged data only; equal-length data over-counts it),
+  // each a row of dtw_lanes<T> values a time step.
   return lanes + dp;
 }
 
