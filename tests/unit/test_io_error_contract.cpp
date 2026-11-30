@@ -192,6 +192,12 @@ TEST_CASE("read_data: a reader option the format cannot honour is InvalidInput",
   config.output.clear();
   CHECK_THROWS_MATCHES(dtwc::run(config), dtwc::InvalidInput, MessageMatches(ContainsSubstring("--delimiter")));
 #endif
+#ifdef DTWC_HAS_ARROW
+  // The C++ API reads an Arrow IPC path through io::read_arrow, which has no delimiter: it refuses one as read_data does.
+  const auto semicolon = dtwc::load("missing.arrow", 0, 0, ';');
+  CHECK_THROWS_MATCHES(dtwc::cdist(semicolon, semicolon), dtwc::InvalidInput,
+                       MessageMatches(ContainsSubstring("--delimiter")));
+#endif
 }
 
 TEST_CASE("read_data: a negative skip is InvalidInput for every input", "[io][error]")

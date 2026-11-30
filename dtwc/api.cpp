@@ -37,9 +37,14 @@ namespace {
 
   Data read_dataset_path(const Dataset &ds, const std::string &column)
   {
+#ifdef DTWC_HAS_ARROW
+    const auto format = io::arrow_format(ds.path());
+    // read_arrow takes no delimiter: refuse one here, as read_data does for the formats that are not text.
+    if (format) require_reader_options(format, ds.skip_cols(), ds.skip_rows(), ds.delimiter(), column);
+#endif
     Data out =
 #ifdef DTWC_HAS_ARROW
-      io::arrow_format(ds.path())
+      format
         ? io::read_arrow(ds.path(), column, ds.skip_cols(), ds.skip_rows(), ds.dtype())
         :
 #endif
