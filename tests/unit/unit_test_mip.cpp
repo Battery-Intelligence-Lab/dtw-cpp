@@ -65,13 +65,11 @@ static dtwc::Problem make_seed_sensitive_problem()
 }
 
 /// Facilities 1 and 3 open; points 0, 1 -> 1 and 2, 3 -> 3.
-static std::vector<double> exact_assignment_fixture(bool point_major)
+static std::vector<double> exact_assignment_fixture()
 {
   constexpr std::size_t n_points = 4;
   std::vector<double> values(n_points * n_points, 0.0);
-  auto index = [point_major](std::size_t facility, std::size_t point) {
-    return point_major ? facility + point * n_points : facility * n_points + point;
-  };
+  auto index = [](std::size_t facility, std::size_t point) { return facility * n_points + point; };
   values[index(1, 0)] = 1.0;
   values[index(1, 1)] = 1.0;
   values[index(3, 2)] = 1.0;
@@ -115,48 +113,55 @@ TEST_CASE("The MIP warm start (seeded FastPAM) runs from the default seed, and a
   CHECK(override_result.total_cost == 20.0);
 }
 
-TEST_CASE("decode_assignment reads both solver matrix layouts", "[mip][decode]")
-{
-  for (const bool point_major : { false, true }) {
-    INFO("point_major=" << point_major);
-    const auto decoded = dtwc::mip::decode_assignment(
-      exact_assignment_fixture(point_major), 4, 2, point_major, "test backend");
-    CHECK(decoded.medoid_indices == std::vector<dtwc::index_t>{1, 3});
-    CHECK(decoded.labels == std::vector<dtwc::index_t>{0, 0, 1, 1});
-
-    auto problem = make_small_problem(4, 8);
-    problem.set_result(decoded);
-    require_valid_exact_clustering(problem, 2);
-  }
-}
-
-TEST_CASE("decode_assignment refuses what is not a p-median solution", "[mip][decode]")
-{
-  auto twice = exact_assignment_fixture(false);
-  twice[1 * 4 + 2] = 1.0; // point 2 served by facilities 1 and 3
-  CHECK_THROWS_AS(dtwc::mip::decode_assignment(twice, 4, 2, false, "test"), dtwc::SolverError);
-
-  auto closed = exact_assignment_fixture(false);
-  closed[3 * 4 + 3] = 0.0; // facility 3 closed but still serving point 2
-  closed[1 * 4 + 3] = 1.0;
-  CHECK_THROWS_AS(dtwc::mip::decode_assignment(closed, 4, 1, false, "test"), dtwc::SolverError);
-
-  CHECK_THROWS_AS(dtwc::mip::decode_assignment(exact_assignment_fixture(false), 4, 3, false, "test"),
-                  dtwc::SolverError); // two medoids for k = 3
-
-  auto nan = exact_assignment_fixture(true);
-  nan[1 + 0 * 4] = std::nan("");
-  CHECK_THROWS_AS(dtwc::mip::decode_assignment(nan, 4, 2, true, "test"), dtwc::SolverError);
-}
-
-TEST_CASE("decode_assignment with DistanceMatrix resolves fractional ties, non-nearest assignments, and self-ties",
-          "[mip][decode]")
+/// Four points on a line, 0 1 5 6, with the distance matrix filled.
+static dtwc::Problem make_line_problem()
 {
   dtwc::Data data(std::vector<std::vector<dtwc::data_t>>{ { 0.0 }, { 1.0 }, { 5.0 }, { 6.0 } },
                   std::vector<std::string>{ "p0", "p1", "p2", "p3" });
-  dtwc::Problem prob("decode_dm");
+  dtwc::Problem prob("decode_line");
   prob.set_data(std::move(data));
   prob.fill_distance_matrix();
+  return prob;
+}
+
+TEST_CASE("decode_assignment_nearest reads an exact facility-major solution", "[mip][decode]")
+{
+  auto problem = make_line_problem();
+  const auto decoded = dtwc::mip::decode_assignment_nearest(
+    exact_assignment_fixture(), problem.distance_matrix(), 4, 2, "test backend");
+  CHECK(decoded.medoid_indices == std::vector<dtwc::index_t>{1, 3});
+  CHECK(decoded.labels == std::vector<dtwc::index_t>{0, 0, 1, 1});
+
+  problem.set_result(decoded);
+  require_valid_exact_clustering(problem, 2);
+}
+
+TEST_CASE("decode_assignment_nearest refuses what is not a p-median solution", "[mip][decode]")
+{
+  const auto problem = make_line_problem();
+  const auto &dm = problem.distance_matrix();
+
+  auto twice = exact_assignment_fixture();
+  twice[1 * 4 + 2] = 1.0; // point 2 served by facilities 1 and 3
+  CHECK_THROWS_AS(dtwc::mip::decode_assignment_nearest(twice, dm, 4, 2, "test"), dtwc::SolverError);
+
+  auto closed = exact_assignment_fixture();
+  closed[3 * 4 + 3] = 0.0; // facility 3 closed but still serving point 2
+  closed[1 * 4 + 3] = 1.0;
+  CHECK_THROWS_AS(dtwc::mip::decode_assignment_nearest(closed, dm, 4, 1, "test"), dtwc::SolverError);
+
+  CHECK_THROWS_AS(dtwc::mip::decode_assignment_nearest(exact_assignment_fixture(), dm, 4, 3, "test"),
+                  dtwc::SolverError); // two medoids for k = 3
+
+  auto nan = exact_assignment_fixture();
+  nan[1 * 4 + 0] = std::nan("");
+  CHECK_THROWS_AS(dtwc::mip::decode_assignment_nearest(nan, dm, 4, 2, "test"), dtwc::SolverError);
+}
+
+TEST_CASE("decode_assignment_nearest resolves fractional ties, non-nearest assignments, and self-ties",
+          "[mip][decode]")
+{
+  const auto prob = make_line_problem();
 
   // 1) Fractional x_{fp} tie (0.5 / 0.5) on point 1 between open medoids 0 and 2.
   std::vector<double> frac(16, 0.0);

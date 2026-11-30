@@ -1325,15 +1325,15 @@ NB_MODULE(_dtwcpp_core, m)
     if (x.size() != n * n)
       throw dtwc::InvalidInput("_mip_set_solution: expected N * N = " + std::to_string(n * n)
                                + " values, got " + std::to_string(x.size()) + ".");
-    auto result = prob.is_distance_matrix_filled()
-                    ? dtwc::mip::decode_assignment_nearest({ x.data(), x.size() }, prob.distance_matrix(), n,
-                                                           prob.n_clusters(), "highspy")
-                    : dtwc::mip::decode_assignment({ x.data(), x.size() }, n, prob.n_clusters(), false, "highspy");
+    if (!prob.is_distance_matrix_filled())
+      throw dtwc::InvalidInput("_mip_set_solution: the distance matrix is not filled; call _mip_model first.");
+    auto result = dtwc::mip::decode_assignment_nearest({ x.data(), x.size() }, prob.distance_matrix(), n,
+                                                       prob.n_clusters(), "highspy");
     prob.set_result(result);
     result.total_cost = prob.find_total_cost();
     result.converged = true; // as Problem::cluster() returns an exact method's result
     return result; }, "prob"_a, "x"_a,
-        "Decode a solution of prob's _mip_model (dtwc::mip::decode_assignment), publish\n"
+        "Decode a solution of prob's _mip_model (dtwc::mip::decode_assignment_nearest), publish\n"
         "it on prob and return the ClusteringResult Problem.cluster() returns.");
 
   // =========================================================================

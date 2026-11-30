@@ -27,10 +27,9 @@ namespace detail {
 inline constexpr double kDecodeFeasTol = 1e-4;
 
 /// Validate primal feasibility of a p-median solution vector `x` and extract the
-/// `k` open medoids from the diagonal `y_f = x[f, f]`.
+/// `k` open medoids from the diagonal `y_f = x[f, f]`. `x` is facility-major (`f·n + p`).
 inline void validate_pmedian_primal(std::span<const double> x, std::size_t n, index_t k,
-                                    bool point_major, std::string_view backend,
-                                    core::ClusteringResult &result,
+                                    std::string_view backend, core::ClusteringResult &result,
                                     std::vector<index_t> &slot_of)
 {
   const auto fail = [&](const std::string &what) {
@@ -40,7 +39,7 @@ inline void validate_pmedian_primal(std::span<const double> x, std::size_t n, in
     fail("expected " + std::to_string(n * n) + " variables, got " + std::to_string(x.size()) + ".");
 
   const auto val = [&](std::size_t f, std::size_t p) {
-    return x[point_major ? f + p * n : f * n + p];
+    return x[f * n + p];
   };
 
   std::vector<double> y(n, 0.0);
@@ -81,51 +80,6 @@ inline void validate_pmedian_primal(std::span<const double> x, std::size_t n, in
 
 } // namespace detail
 
-/// Validate primal feasibility of `x` and assign each point to its serving open medoid.
-/// HiGHS stores facility-major (`f·n + p`), Gurobi point-major (`f + p·n`).
-inline core::ClusteringResult decode_assignment(std::span<const double> x, std::size_t n, index_t k,
-                                                bool point_major, std::string_view backend)
-{
-  core::ClusteringResult result;
-  std::vector<index_t> slot_of;
-  detail::validate_pmedian_primal(x, n, k, point_major, backend, result, slot_of);
-
-  const auto val = [&](std::size_t f, std::size_t p) {
-    return x[point_major ? f + p * n : f * n + p];
-  };
-  result.labels.assign(n, -1);
-  for (std::size_t p = 0; p < n; ++p) {
-    if (slot_of[p] >= 0 && val(p, p) > 0.5) {
-      bool exclusive_self = true;
-      for (const index_t med : result.medoid_indices) {
-        if (static_cast<std::size_t>(med) != p && val(static_cast<std::size_t>(med), p) >= val(p, p)) {
-          exclusive_self = false;
-          break;
-        }
-      }
-      if (exclusive_self) {
-        result.labels[p] = slot_of[p];
-        continue;
-      }
-    }
-    double best_x = -1.0;
-    index_t best_slot = -1;
-    for (index_t t = 0; t < k; ++t) {
-      const auto f = static_cast<std::size_t>(result.medoid_indices[static_cast<std::size_t>(t)]);
-      const double xfp = val(f, p);
-      if (xfp > best_x || (xfp == best_x && f == p)) {
-        best_x = xfp;
-        best_slot = t;
-      }
-    }
-    if (best_slot < 0)
-      throw SolverError(std::string(backend) + " returned an invalid p-median solution: point "
-                        + std::to_string(p) + " is not assigned to an open medoid.");
-    result.labels[p] = best_slot;
-  }
-  return result;
-}
-
 /// Validate primal feasibility of facility-major `x` and assign every point `p`
 /// to its Voronoi-nearest open medoid in `dm` with self-tie break (`d == best && medoid == p`).
 inline core::ClusteringResult decode_assignment_nearest(std::span<const double> x,
@@ -135,7 +89,7 @@ inline core::ClusteringResult decode_assignment_nearest(std::span<const double> 
 {
   core::ClusteringResult result;
   std::vector<index_t> slot_of;
-  detail::validate_pmedian_primal(x, n, k, /*point_major=*/false, backend, result, slot_of);
+  detail::validate_pmedian_primal(x, n, k, backend, result, slot_of);
 
   result.labels.assign(n, -1);
   dm.visit([&](const auto *packed) {
