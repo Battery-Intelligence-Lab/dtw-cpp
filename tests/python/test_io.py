@@ -519,3 +519,9 @@ def test_convert_ragged_csv_with_skip_flags_and_cli_error_format(tmp_path, capsy
     assert err_rc == 1
     assert captured.err.startswith("Error:")
     assert "Traceback" not in captured.err
+
+    numeric = tmp_path / "numeric.parquet"
+    save_dataset_parquet([[1.0, 2.0], [3.0, 4.0]], numeric)
+    for flag in ("--columns", "--name-column"):  # a name the file lacks is an error, not a traceback or a silent default
+        assert convert._cli_main([str(numeric), "-o", str(tmp_path / "typo.arrow"), flag, "typo"]) == 1
+        assert capsys.readouterr().err.startswith("Error:")

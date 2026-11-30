@@ -45,6 +45,9 @@ def _load_parquet(path: Path, columns: list[str] | None, name_col: str | None):
 
     pf = pq.ParquetFile(str(path))
     schema = pf.schema_arrow
+    missing = [c for c in [*(columns or []), name_col] if c and c not in schema.names]
+    if missing:
+        raise ValueError(f"column(s) {missing} not in the file; it has {schema.names}")
     all_names: list[str] = []
     all_series: list[np.ndarray] = []
 
