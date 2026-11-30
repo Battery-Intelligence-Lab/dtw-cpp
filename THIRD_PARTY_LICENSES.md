@@ -26,7 +26,7 @@ but release archives do not ship it because it omits case-sensitive/header-only 
 | fkYAML | 0.5.0 | MIT | CLI: yes when `DTWC_ENABLE_YAML=ON` (default); MEX CI: `OFF` | no — the wheels are built with `DTWC_ENABLE_YAML=OFF` |
 | nanobind (excl. `tsl::robin_map` below) | ≥ 2.4.0 | BSD-3-Clause | no | yes (wheel — runtime & headers compiled in) |
 | `tsl::robin_map` (vendored inside nanobind) | ≥ 0.6.x (via nanobind) | MIT | no | yes (wheel — compiled into `_dtwcpp_core` via `nb_internals.h`) |
-| LLVM OpenMP runtime (`libomp`, incl. legacy Intel & `ittnotify`) | 23.1.1 (Linux wheels: AlmaLinux 8's, see note below) | Apache-2.0 WITH LLVM-exception; Legacy UIUC/NCSA **OR** MIT; `ittnotify`: BSD-3-Clause | macOS CLI — `lib/`; Windows CLI — `bin/libomp.dll`; Linux CLI / MEX — uses host/MATLAB runtime (unbundled) | macOS wheels — `delocate`; Linux wheels — `dtwcpp.libs/` (`auditwheel`); Windows wheels — `dtwcpp.libs/` (`delvewheel`) |
+| LLVM OpenMP runtime (`libomp`, incl. legacy Intel & `ittnotify`) | 23.1.1 (Linux wheels: AlmaLinux 8's, see note below) | Apache-2.0 WITH LLVM-exception; Legacy UIUC/NCSA **OR** MIT; `ittnotify`: BSD-3-Clause | macOS CLI — `lib/`; Windows CLI — `bin/libomp.dll`; Linux CLI — `lib/` (AlmaLinux 8's `libomp`, as the wheels); MEX — MATLAB's runtime (unbundled) | macOS wheels — `delocate`; Linux wheels — `dtwcpp.libs/` (`auditwheel`); Windows wheels — `dtwcpp.libs/` (`delvewheel`) |
 | Microsoft Visual C++ runtime (`msvcp140*`, `vcruntime140*`, `concrt140`) and its OpenMP runtime (`vcomp140`) | that of the Visual Studio that built the artefact | Microsoft Distributable Code — see below | Windows CLI only — `bin/`, beside `dtwc_cl.exe` and `dtwc_cl_msvc.exe`; `vcomp140` for `dtwc_cl_msvc.exe` only | Windows wheels — `msvcp140` in `dtwcpp.libs/`, bundled by `delvewheel` |
 | llfio, quickcpplib, outcome, ntkernel-error-category (Windows) | pinned commits | Apache-2.0 **OR** BSL-1.0 | yes — headers compiled in (`DTWC_ENABLE_LLFIO=ON`) | yes (wheel — headers compiled in) |
 | wg14_signals (llfio's signal guard) | pinned commit | Apache-2.0 | as llfio | as llfio |
@@ -39,7 +39,7 @@ but release archives do not ship it because it omits case-sensitive/header-only 
 (Apache-2.0), which are test- and benchmark-only; libpfm4 (MIT), which google/benchmark links only
 when `DTWC_BENCHMARK_PMU=ON` — a bare-metal Linux benchmarking build, never a released artefact;
 CPMLicenses.cmake (MIT), which is a fetched build-time CMake helper; Apache Arrow C++
-(Apache-2.0), which is opt-in and linked only if a user builds against their own installation; and
+(Apache-2.0), which is opt-in and linked only if a user builds against their own installation or the copy CPM builds from source; and
 Gurobi, which is proprietary, supplied by the user under their own licence, and never bundled.
 Website documentation assets (Hugo RTD theme `bil-hugo-rtd-theme` BSD-3-Clause, Pagefind search indexer MIT, Lato OFL-1.1, Roboto Slab Apache-2.0, Doxygen Awesome MIT, GitHub Corners MIT)
 carry their own licence files and notices under `docs/` or are fetched at documentation-build time.
@@ -422,7 +422,7 @@ THE SOFTWARE.
 
 ## LLVM OpenMP runtime (`libomp`) — Apache-2.0 WITH LLVM-exception, Legacy Intel UIUC/NCSA OR MIT, and `ittnotify` BSD-3-Clause
 
-Bundled as a standalone shared library in the macOS artefacts, the Linux wheels, and the Windows wheels and CLI archive.
+Bundled as a standalone shared library in the macOS artefacts, the Linux wheels and CLI archive, and the Windows wheels and CLI archive.
 Because the runtime is redistributed in standalone shared library form (not merely compiler-embedded object code covered by the
 first paragraph of the LLVM Exception), the complete Apache License 2.0 text is shipped alongside this file (at `nanoarrow/LICENSE.txt`
 and beside it in the wheel/archive), and the legacy Intel copyright/licence texts from `openmp/LICENSE.TXT` and
