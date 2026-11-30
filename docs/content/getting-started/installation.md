@@ -40,7 +40,6 @@ Fetched automatically via CPM when needed:
 - [lz4](https://github.com/lz4/lz4) and [zstd](https://github.com/facebook/zstd) (compressed Arrow IPC input)
 - [fkYAML](https://github.com/fktn-k/fkYAML) (`-DDTWC_ENABLE_YAML=ON`, YAML `--config` files)
 - [llfio](https://github.com/ned14/llfio) with quickcpplib, outcome, span-lite, byte-lite, wg14_signals, and on Windows ntkernel-error-category (`-DDTWC_ENABLE_LLFIO=ON`, memory-mapped distance matrices)
-- [CPMLicenses.cmake](https://github.com/cpm-cmake/CPMLicenses.cmake) (`write-licenses` target)
 - [Catch2](https://github.com/catchorg/Catch2/) (`-DDTWC_BUILD_TESTING=ON`) and [Google Benchmark](https://github.com/google/benchmark) (`-DDTWC_BUILD_BENCHMARK=ON`)
 - [Apache Arrow](https://github.com/apache/arrow) (`-DDTWC_ENABLE_ARROW=ON`, when no system Arrow is found)
 

@@ -9,9 +9,7 @@ It is included in every binary artefact and source distribution:
 - the Python wheels and sdist (`dtwcpp`), via `license-files` in `pyproject.toml`;
 - the MATLAB MEX builds and CI artefacts (`dtwc-mex-*`), installed via `--component matlab` alongside `LICENSE`, `nanoarrow/`, and `fast_float/` under `matlab/`.
 
-A machine-generated developer inventory target (`write-licenses` → `third_party.txt`) can be built locally,
-but release archives do not ship it because it omits case-sensitive/header-only notices;
-**this file** is the authoritative record of our third-party obligations. Where the two disagree, this file governs.
+**This file** is the authoritative record of our third-party obligations.
 
 ## What is in which artefact
 
@@ -38,7 +36,7 @@ but release archives do not ship it because it omits case-sensitive/header-only 
 **Not redistributed**, and therefore not covered here: Catch2 (BSL-1.0) and google/benchmark
 (Apache-2.0), which are test- and benchmark-only; libpfm4 (MIT), which google/benchmark links only
 when `DTWC_BENCHMARK_PMU=ON` — a bare-metal Linux benchmarking build, never a released artefact;
-CPMLicenses.cmake (MIT), which is a fetched build-time CMake helper; Apache Arrow C++
+Apache Arrow C++
 (Apache-2.0), which is opt-in and linked only if a user builds against their own installation or the copy CPM builds from source; and
 Gurobi, which is proprietary, supplied by the user under their own licence, and never bundled.
 Website documentation assets (Hugo RTD theme `bil-hugo-rtd-theme` BSD-3-Clause, Pagefind search indexer MIT, Lato OFL-1.1, Roboto Slab Apache-2.0, Doxygen Awesome MIT, GitHub Corners MIT)

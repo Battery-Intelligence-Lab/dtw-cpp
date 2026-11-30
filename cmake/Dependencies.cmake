@@ -7,13 +7,6 @@ include(cmake/CPM.cmake)
 
 # Function scope keeps dependency-local variables (e.g. BUILD_SHARED_LIBS) from leaking out.
 function(dtwc_setup_dependencies)
-  CPMAddPackage(
-    NAME CPMLicenses.cmake
-    GITHUB_REPOSITORY cpm-cmake/CPMLicenses.cmake
-    VERSION 0.0.7
-    GIT_TAG ca42334d561b83e499b11cf55fe05d97a0767fb9 # v0.0.7
-  )
-
   if(DTWC_BUILD_TESTING AND NOT TARGET Catch2::Catch2WithMain)
     CPMAddPackage(
       NAME Catch2

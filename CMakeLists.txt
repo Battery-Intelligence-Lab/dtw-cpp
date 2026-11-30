@@ -485,10 +485,6 @@ if(DTWC_BUILD_MATLAB)
   add_subdirectory(bindings/matlab)
 endif()
 
-if(PROJECT_IS_TOP_LEVEL AND NOT TARGET write-licenses)
-  cpm_licenses_create_disclaimer_target(write-licenses "${CMAKE_BINARY_DIR}/third_party.txt" "${CPM_PACKAGES}")
-endif()
-
 if(PROJECT_IS_TOP_LEVEL AND NOT SKBUILD)
   set(CPACK_PACKAGE_NAME "dtwc")
   set(CPACK_PACKAGE_VENDOR "Battery Intelligence Lab, University of Oxford")
