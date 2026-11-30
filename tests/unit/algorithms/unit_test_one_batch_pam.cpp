@@ -340,24 +340,24 @@ TEST_CASE("OneBatchPAM relative tolerance scales with the estimated cost",
   REQUIRE(std::abs(initial.total_cost - 0.03) <= 1e-12);
   REQUIRE(initial_stats.accepted_swaps == 0);
 
-  // Derived by hand. The batch is all four points, the table maximum is 1, and
-  // every point is its own nearest batch point, so each NNIW weight is 1 and a
-  // medoid's own column costs 1 (the finite-max diagonal correction). Columns
-  // 0..3 then cost 0.02, 0.01, 0.98, 0.98: the estimate is 1.99. Candidate 0
-  // replacing medoid 3 gains 0.96 (columns 0..3 fall to 0.02, 0.01, 0.02, 0.98,
-  // estimate 1.03); no later candidate gains more than 0.02.
-  REQUIRE(std::abs(initial_stats.estimated_objective - 1.99) <= 1e-12);
+  // Derived by hand. The batch is all four points (m = N, so the diagonal is the exact
+  // 0, no self-cost substitution), the table maximum is 1, and every point is its own
+  // nearest batch point, so each NNIW weight is 1. Columns 0..3 cost 0.02, 0.01, 0, 0
+  // against medoids {3, 2}: the estimate is 0.03, the exact cost. Candidate 0 replacing
+  // medoid 2 gains 0 (columns fall to 0, 0.01, 0.02, 0); candidate 1 replacing medoid 2
+  // gains 0.01 (columns fall to 0.01, 0, 0.01, 0, estimate 0.02); candidate 2 is a medoid.
+  REQUIRE(std::abs(initial_stats.estimated_objective - 0.03) <= 1e-12);
 
-  // 0.2 * 1.99 = 0.398 < 0.96: accepted.
+  // 0.2 * 0.03 = 0.006 < 0.01: candidate 1 is accepted; after it no candidate is left.
   options.relative_tolerance = 0.2;
   algorithms::OneBatchPAMStats stats;
   const auto result = algorithms::one_batch_pam(problem, options, &stats);
-  REQUIRE(result.medoid_indices == std::vector<index_t>{0, 2});
-  REQUIRE(std::abs(result.total_cost - 0.99) <= 1e-12);
+  REQUIRE(result.medoid_indices == std::vector<index_t>{3, 1});
+  REQUIRE(std::abs(result.total_cost - 0.02) <= 1e-12);
   REQUIRE(stats.accepted_swaps == 1);
-  REQUIRE(std::abs(stats.estimated_objective - 1.03) <= 1e-12);
+  REQUIRE(std::abs(stats.estimated_objective - 0.02) <= 1e-12);
 
-  // 0.5 * 1.99 = 0.995 > 0.96: rejected, although the absolute gain exceeds 0.5.
+  // 0.5 * 0.03 = 0.015 > 0.01: rejected, although the absolute gain exceeds 0.2 * 0.03.
   options.relative_tolerance = 0.5;
   algorithms::OneBatchPAMStats rejected_stats;
   const auto rejected = algorithms::one_batch_pam(
@@ -365,6 +365,24 @@ TEST_CASE("OneBatchPAM relative tolerance scales with the estimated cost",
   REQUIRE(rejected.medoid_indices == initial.medoid_indices);
   REQUIRE(std::abs(rejected.total_cost - initial.total_cost) <= 1e-12);
   REQUIRE(rejected_stats.accepted_swaps == 0);
+}
+
+TEST_CASE("OneBatchPAM with the batch equal to the data set finds the exact optimum",
+          "[one_batch_pam][regression]")
+{
+  // m = N: no sampling bias, so a medoid must not pay a self-cost on its own column.
+  // The optimum is series 1 and the far series (cost 0.2); the old unit self-cost gave 99.9.
+  Problem problem("one_batch_whole_batch");
+  problem.set_data(Data(std::vector<std::vector<data_t>>{{0.0}, {0.1}, {0.2}, {100.0}},
+                        std::vector<std::string>{"a", "b", "c", "far"}));
+  for (const std::uint64_t seed : {1ULL, 2ULL, 3ULL, 42ULL}) {
+    CAPTURE(seed);
+    algorithms::OneBatchPAMOptions options;
+    options.n_clusters = 2;
+    options.random_seed = seed;
+    const auto result = algorithms::one_batch_pam(problem, options);
+    REQUIRE(std::abs(result.total_cost - 0.2) <= 1e-9);
+  }
 }
 
 TEST_CASE("OneBatchPAM handles k=1, k=N, and invalid options",
@@ -386,6 +404,16 @@ TEST_CASE("OneBatchPAM handles k=1, k=N, and invalid options",
     const auto result = algorithms::one_batch_pam(problem, options);
     REQUIRE(result.total_cost == 0.0);
     REQUIRE(result.labels == result.medoid_indices);
+  }
+  SECTION("k=N still validates the series") {
+    // A NaN series is refused for k < N; the k = N shortcut must refuse it too.
+    Problem problem("one_batch_nan_k_n");
+    problem.set_data(Data(std::vector<std::vector<data_t>>{
+                            {0.0, 1.0}, {std::numeric_limits<data_t>::quiet_NaN(), 1.0}, {2.0, 3.0}},
+                          std::vector<std::string>{"a", "b", "c"}));
+    algorithms::OneBatchPAMOptions options;
+    options.n_clusters = 3;
+    REQUIRE_THROWS_AS(algorithms::one_batch_pam(problem, options), InvalidInput);
   }
   SECTION("invalid") {
     auto problem = make_problem(12, 3);

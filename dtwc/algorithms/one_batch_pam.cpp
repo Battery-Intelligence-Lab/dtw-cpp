@@ -244,7 +244,9 @@ namespace {
     {
       // Replace sampled self-distance d(x, x) = 0 with the normalized table maximum 1
       // rather than +inf so FastPAM swap evaluations over candidate medoids remain finite.
-      if (candidate == static_cast<std::size_t>(sample[batch_column]))
+      // Only for a strict sample: when the batch is the whole data set (m == n) the
+      // diagonal is exact and there is no sampling bias to correct.
+      if (m < n && candidate == static_cast<std::size_t>(sample[batch_column]))
         return weights[batch_column];
       return (raw[candidate * m + batch_column] / scale) * weights[batch_column];
     }
@@ -320,6 +322,7 @@ core::ClusteringResult one_batch_pam(Problem &prob,
   const std::size_t n = prob.size();
   validate_options(n, options);
   const index_t k = options.n_clusters;
+  checked(prob);
 
   if (k == static_cast<index_t>(n)) {
     core::ClusteringResult result;
@@ -366,7 +369,7 @@ core::ClusteringResult one_batch_pam(Problem &prob,
     for (std::size_t candidate = 0; candidate < n; ++candidate) {
       double cost = 0.0;
       for (std::size_t j = 0; j < m; ++j) cost += distances.estimate(candidate, j);
-      if (cost < best_cost || (cost == best_cost && static_cast<index_t>(candidate) < best)) {
+      if (cost < best_cost) {
         best = static_cast<index_t>(candidate);
         best_cost = cost;
       }
@@ -411,7 +414,7 @@ core::ClusteringResult one_batch_pam(Problem &prob,
           }
         };
         const index_t self_pos = distances.sample_position[candidate];
-        if (self_pos < 0) {
+        if (self_pos < 0 || m == n) {
           for (std::size_t j = 0; j < m; ++j)
             accumulate_col(j, cand_row[j] * sw_col[j]);
         } else {
