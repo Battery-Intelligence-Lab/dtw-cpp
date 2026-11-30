@@ -112,8 +112,6 @@ Checks: >
 
 WarningsAsErrors: ''
 
-HeaderFilterRegex: '^(dtwc|tests)/.*\.(hpp|h)$'
-
 FormatStyle: file
 
 CheckOptions:
