@@ -120,24 +120,6 @@ BENCHMARK(BM_dtwBanded)
   ->Complexity();
 
 // ---------------------------------------------------------------------------
-// BM_dtwBanded_fullFallback — banded with band=-1 (falls back to full)
-// ---------------------------------------------------------------------------
-static void BM_dtwBanded_fullFallback(benchmark::State &state)
-{
-  const auto len = static_cast<size_t>(state.range(0));
-  auto x = random_series(len, 42);
-  auto y = random_series(len, 43);
-  for (auto _ : state) {
-    benchmark::DoNotOptimize(dtwc::dtwBanded(x, y, -1));
-  }
-  state.SetItemsProcessed(static_cast<int64_t>(state.iterations()));
-}
-BENCHMARK(BM_dtwBanded_fullFallback)
-  ->Arg(500)
-  ->Arg(1000)
-  ->Unit(benchmark::kMicrosecond);
-
-// ---------------------------------------------------------------------------
 // BM_wdtwBanded_g — WDTW banded path that recomputes weights every call
 // ---------------------------------------------------------------------------
 static void BM_wdtwBanded_g(benchmark::State &state)
