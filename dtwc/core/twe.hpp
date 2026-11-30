@@ -24,9 +24,8 @@
  *
  *          TWE is symmetric (a metric), so we orient n_short ≤ n_long and keep
  *          a rolling buffer of the (padded) shorter axis — O(min(n,m)) scratch.
- *          The `+∞` padding cells use the `numeric_limits::max()` sentinel with
- *          guarded addition. This avoids overflow from `MAX + cost` and matches
- *          the no-neighbour sentinel convention used by the DTW kernels.
+ *          Row 1 and column 1 are filled explicitly (only delete_y / delete_x is
+ *          finite there), so the interior loop needs no infinity padding.
  *
  *          Scope: univariate, unbanded (`band == -1`); `Problem` ignores
  *          positive `band` settings when `DTWVariant::TWE` is selected.
