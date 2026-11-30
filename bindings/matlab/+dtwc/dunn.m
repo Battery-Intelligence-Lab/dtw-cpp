@@ -3,7 +3,9 @@ function di = dunn(prob)
 %
 %   di = dtwc.dunn(prob)
 %
-%   Requires prior clustering stored in prob.
+%   Requires prior clustering stored in prob. Inf when the intra-cluster
+%   diameter is zero and the clusters are separated; 0 when the minimum
+%   inter-cluster distance is zero too.
 %
 %   See also dtwc.silhouette, dtwc.davies_bouldin
 

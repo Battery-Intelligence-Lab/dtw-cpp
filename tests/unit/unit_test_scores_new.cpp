@@ -533,6 +533,27 @@ TEST_CASE("Dunn Index: a zero intra-cluster diameter gives +inf", "[scores][dunn
   REQUIRE(dunn > 0.0);
 }
 
+TEST_CASE("Dunn Index: coincident clusters give 0 (0/0), not +inf", "[scores][dunn]")
+{
+  // Every distance is 0: min_inter = max_intra = 0, as Davies-Bouldin and the silhouette score it.
+  auto prob = make_clustered({ { 3, 3, 3 }, { 3, 3, 3 }, { 3, 3, 3 }, { 3, 3, 3 } }, { 0, 0, 1, 1 }, { 0, 2 });
+  REQUIRE(scores::dunn(prob) == 0.0);
+}
+
+TEST_CASE("Calinski-Harabasz Index: zero within scatter gives +inf, coincident clusters give 0", "[scores][ch]")
+{
+  // Tight, distinct clusters: W = 0 and B > 0.
+  auto apart = make_clustered({ { 0, 0, 0 }, { 0, 0, 0 }, { 100, 100, 100 }, { 100, 100, 100 }, { 100, 100, 100 } },
+                              { 0, 0, 1, 1, 1 }, { 0, 2 });
+  const double ch = scores::calinski_harabasz(apart);
+  REQUIRE(std::isinf(ch));
+  REQUIRE(ch > 0.0);
+
+  // Every series equal: B = W = 0, 0/0.
+  auto same = make_clustered({ { 3, 3, 3 }, { 3, 3, 3 }, { 3, 3, 3 }, { 3, 3, 3 } }, { 0, 0, 1, 1 }, { 0, 2 });
+  REQUIRE(scores::calinski_harabasz(same) == 0.0);
+}
+
 TEST_CASE("Calinski-Harabasz Index: as many clusters as points throws", "[scores][ch]")
 {
   // N - k = 0 would divide by zero in W / (N - k).

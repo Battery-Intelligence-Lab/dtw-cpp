@@ -1481,7 +1481,8 @@ NB_MODULE(_dtwcpp_core, m)
 
   m.def("dunn", [](dtwc::Problem &prob) {
     nb::gil_scoped_release release;
-    return dtwc::scores::dunn(prob); }, "prob"_a, "Compute Dunn index (min inter-cluster distance / max intra-cluster diameter).");
+    return dtwc::scores::dunn(prob); }, "prob"_a, "Compute Dunn index (min inter-cluster distance / max intra-cluster diameter);\n"
+        "+inf for zero diameter with separated clusters, 0 when the inter-cluster minimum is zero too.");
 
   m.def("inertia", [](dtwc::Problem &prob) {
     nb::gil_scoped_release release;
@@ -1489,7 +1490,8 @@ NB_MODULE(_dtwcpp_core, m)
 
   m.def("calinski_harabasz", [](dtwc::Problem &prob) {
     nb::gil_scoped_release release;
-    return dtwc::scores::calinski_harabasz(prob); }, "prob"_a, "Compute Calinski-Harabasz index (medoid-adapted; higher is better).");
+    return dtwc::scores::calinski_harabasz(prob); }, "prob"_a, "Compute Calinski-Harabasz index (medoid-adapted; higher is better);\n"
+        "+inf for zero within-cluster scatter with distinct clusters, 0 when every cluster coincides.");
 
   m.def("score", [](dtwc::Problem &prob, const std::string &name) {
     nb::gil_scoped_release release;

@@ -25,12 +25,14 @@ namespace scores {
   double davies_bouldin(Problem &prob);
 
   /// Compute the Dunn index (Dunn 1974, https://doi.org/10.1080/01969727408546059; higher is better).
+  /// +inf when the intra-cluster diameter is zero and the clusters are separated; 0 when the min inter-cluster distance is zero too (0/0).
   /// @throws InvalidInput if not clustered; UndefinedScore if fewer than 2 non-empty clusters exist.
   double dunn(Problem &prob);
   /// Compute total within-cluster inertia / total deviation TD (Kaufman & Rousseeuw 1990).
   /// @throws InvalidInput if @p prob has not been clustered.
   double inertia(Problem &prob);
   /// Compute the medoid-adapted Calinski-Harabasz index (Calinski & Harabasz 1974, https://doi.org/10.1080/03610927408827101; higher is better).
+  /// +inf when the within-cluster scatter is zero and the clusters are distinct; 0 when every cluster coincides (0/0).
   /// @throws InvalidInput if not clustered or N <= k; UndefinedScore if fewer than 2 non-empty clusters exist.
   double calinski_harabasz(Problem &prob);
 

@@ -231,8 +231,10 @@ double dunn_of(const T *matrix, const Problem &prob)
     max_intra = std::max(max_intra, block_max[b]);
   }
 
+  // A zero diameter between separated clusters is +inf; with a zero inter-cluster minimum too (the clusters
+  // coincide) it is 0/0, scored 0 as in Davies-Bouldin and the silhouette.
   if (max_intra == 0.0)
-    return std::numeric_limits<double>::infinity();
+    return (min_inter == 0.0) ? 0.0 : std::numeric_limits<double>::infinity();
 
   return min_inter / max_intra;
 }
@@ -299,8 +301,10 @@ double calinski_harabasz_of(const T *const &matrix, const Problem &prob, const s
     B += static_cast<double>(cluster_counts[c]) * d * d;
   }
 
+  // W = 0 over distinct medoids is +inf; B = W = 0 (every cluster coincident) is 0/0, scored 0 as in Davies-Bouldin
+  // and the silhouette.
   if (W == 0.0)
-    return std::numeric_limits<double>::infinity();
+    return (B == 0.0) ? 0.0 : std::numeric_limits<double>::infinity();
   return (B / static_cast<double>(k - 1)) / (W / static_cast<double>(N - k));
 }
 
@@ -405,7 +409,8 @@ double davies_bouldin(Problem &prob)
  * Higher values indicate better-separated, more compact clusters.
  *
  * @param prob The clustered problem instance.
- * @return double Dunn index, or infinity if max intra-cluster diameter is zero.
+ * @return double Dunn index; +infinity if max intra-cluster diameter is zero while the clusters are separated, and
+ * 0 if the min inter-cluster distance is zero too (0/0).
  * @note Reference: Dunn, J. C. (1974). "Well-Separated Clusters and Optimal Fuzzy Partitions."
  *   J. Cybernetics, 4(1), 95-104. https://doi.org/10.1080/01969727408546059
  */
@@ -451,7 +456,8 @@ double inertia(Problem &prob)
  * distances to means.
  *
  * @param prob The clustered problem instance.
- * @return double Calinski-Harabasz index.
+ * @return double Calinski-Harabasz index; +infinity if W is zero while the clusters are distinct, and 0 if
+ *   B and W are both zero because every cluster coincides (0/0).
  * @note Reference: Calinski, T. & Harabasz, J. (1974). "A dendrite method for cluster analysis."
  *   Commun. Statist., 3(1), 1-27. https://doi.org/10.1080/03610927408827101
  */

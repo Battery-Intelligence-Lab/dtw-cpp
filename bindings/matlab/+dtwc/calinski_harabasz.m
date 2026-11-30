@@ -3,7 +3,9 @@ function ch = calinski_harabasz(prob)
 %
 %   ch = dtwc.calinski_harabasz(prob)
 %
-%   Requires prior clustering stored in prob.
+%   Requires prior clustering stored in prob. Inf when the within-cluster
+%   scatter is zero and the clusters are distinct; 0 when every cluster
+%   coincides.
 %
 %   See also dtwc.silhouette, dtwc.davies_bouldin, dtwc.dunn
 

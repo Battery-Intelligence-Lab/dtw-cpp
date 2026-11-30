@@ -64,7 +64,8 @@ $$\mathrm{Dunn} =
        {\max\{d(x_i,x_j): \ell_i=\ell_j,\ i<j\}}.$$
 
 Requires at least two non-empty clusters (`UndefinedScore` otherwise). If the maximum intra-cluster diameter is
-zero, it returns positive infinity. Higher finite values indicate greater
+zero, it returns positive infinity when the clusters are separated and `0` when the minimum inter-cluster distance is zero
+too ($0/0$, as for Davies-Bouldin and the silhouette). Higher finite values indicate greater
 separation relative to cluster diameter.
 
 ### Inertia
@@ -94,7 +95,7 @@ $$W = \sum_{i=0}^{N-1} d(x_i, c_{\ell_i})^2, \qquad B = \sum_{r:\,|C_r| > 0} |C_
 
 $$\mathrm{CH} = \frac{B/(k_{\mathrm{real}}-1)}{W/(N-k_{\mathrm{real}})}.$$
 
-It requires $k_{\mathrm{real}}>1$ (`UndefinedScore` otherwise) and $N>k_{\mathrm{real}}$ (`InvalidInput`). If the within term $W$ is zero, the function returns positive infinity.
+It requires $k_{\mathrm{real}}>1$ (`UndefinedScore` otherwise) and $N>k_{\mathrm{real}}$ (`InvalidInput`). If the within term $W$ is zero, the function returns positive infinity when the clusters are distinct and `0` when the between term $B$ is zero too (every cluster coincides, $0/0$, as for Davies-Bouldin and the silhouette).
 
 ## External metrics
 
