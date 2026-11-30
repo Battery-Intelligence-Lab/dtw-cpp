@@ -616,12 +616,14 @@ MemoryPlan plan_of(RunContext &ctx, Method resolved, const std::optional<algorit
   }
   if (ctx.config.verbose && (ctx.memory->route != Route::Streamed || ctx.config.device != Device::CPU_GPU))
     std::cout << "Memory plan: " << ctx.memory->text() << "\n";
-  if (ctx.stage.report)
+  if (ctx.stage.report) {
+    ctx.stage.report->method = resolved; // a refusal below still reports the method it was priced for
     ctx.stage.report->plan = detail::RunReport::Plan{ ctx.memory->budget,   ctx.memory->reserve(),
                                                       ctx.memory->data_cap(), ctx.memory->held,
                                                       ctx.memory->per_thread, ctx.memory->length,
                                                       ctx.memory->threads,   ctx.memory->requested,
                                                       ctx.memory->route_name() };
+  }
   if (ctx.memory->route != Route::Refused) ctx.team.emplace(ctx.memory->threads);
   return *ctx.memory;
 }
@@ -874,7 +876,6 @@ void load_in_ram_series(RunContext &ctx)
     std::cout << "Auto-selected method: " << method_name(ctx.method) << " (N=" << ctx.n_series << ")\n";
   plan_clara(ctx);
   ctx.problem->set_method(ctx.method);
-  if (ctx.stage.report) ctx.stage.report->method = ctx.method;
 }
 
 void setup_distance_storage(RunContext &ctx)
