@@ -110,8 +110,8 @@ std::vector<PackedLanesPanel<T>> pack_series_panels(const DistanceConfig &config
   return panels;
 }
 
-/// Persistent views over a batch of prepared queries (`prepare_dtw_query`), zero-copy for Standard DTW with
-/// `MissingStrategy::Error`.
+/// Persistent views over a batch of prepared queries (`prepare_dtw_query`), zero-copy unless the config rewrites
+/// them (`MissingStrategy::Interpolate`, DDTW).
 template <typename T>
 struct PreparedQueries
 {
@@ -123,7 +123,7 @@ struct PreparedQueries
   {
     storage.clear();
     views.resize(count);
-    if (config.missing == MissingStrategy::Error && config.variant.variant == DTWVariant::Standard) {
+    if (config.missing != MissingStrategy::Interpolate && config.variant.variant != DTWVariant::DDTW) {
       for (std::size_t i = 0; i < count; ++i) views[i] = series_at(i);
       return;
     }
