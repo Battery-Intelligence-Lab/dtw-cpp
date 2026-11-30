@@ -592,10 +592,13 @@ double normalized_mutual_info(const std::vector<index_t> &labels_true,
     MI += p_ij * std::log(p_ij / (p_i * p_j));
   }
 
-  double denom = 0.5 * (H_true + H_pred);
-  if (denom == 0.0) return 1.0;
+  // Two constant labelings agree completely. Decided by the label counts, not by the
+  // entropies: count * (1 / n) is not always exactly 1, so their rounding noise would
+  // make the ratio below 0 or 2.
+  if (a_counts.size() == 1 && b_counts.size() == 1) return 1.0;
 
-  return MI / denom;
+  const double denom = 0.5 * (H_true + H_pred);
+  return std::clamp(MI / denom, 0.0, 1.0);
 }
 
 double score(Problem &prob, std::string_view name)

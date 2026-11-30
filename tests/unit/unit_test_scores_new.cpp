@@ -81,6 +81,7 @@ TEST_CASE("Dunn Index: throws when not clustered", "[scores][dunn]")
 {
   Problem prob("empty");
   REQUIRE_THROWS_AS(scores::dunn(prob), dtwc::InvalidInput);
+  REQUIRE_THROWS_AS(scores::davies_bouldin(prob), dtwc::InvalidInput);
 }
 
 TEST_CASE("Dunn Index: well-separated > poorly-separated", "[scores][dunn]")
@@ -500,9 +501,9 @@ TEST_CASE("Scores use the realised label set, not the declared n_clusters", "[sc
   // and returned DBL_MAX / max_intra as an ordinary finite number.
   auto prob = make_clustered({ { 0, 0, 0 }, { 1, 1, 1 }, { 2, 2, 2 } }, { 0, 0, 0 }, { 0, 0, 0 });
   REQUIRE(prob.n_clusters() == 3);
-  REQUIRE_THROWS_AS(scores::dunn(prob), InvalidInput);
-  REQUIRE_THROWS_AS(scores::davies_bouldin(prob), InvalidInput);
-  REQUIRE_THROWS_AS(scores::silhouette(prob), InvalidInput);
+  REQUIRE_THROWS_AS(scores::dunn(prob), UndefinedScore);
+  REQUIRE_THROWS_AS(scores::davies_bouldin(prob), UndefinedScore);
+  REQUIRE_THROWS_AS(scores::silhouette(prob), UndefinedScore);
 
   SECTION("an empty declared cluster does not change a realised 2-cluster score")
   {
@@ -602,7 +603,8 @@ TEST_CASE("ARI and NMI: two constant labelings agree completely, not 0/0", "[sco
 {
   // One cluster on each side makes both ARI's denominator and NMI's entropies
   // zero; n = 1 also has C(n,2) = 0 pairs.
-  for (const std::size_t n : { std::size_t{ 4 }, std::size_t{ 2 }, std::size_t{ 1 } }) {
+  // n = 49 and 98: count * (1 / n) is not exactly 1 there, which once gave NMI 2.0.
+  for (const std::size_t n : { std::size_t{ 4 }, std::size_t{ 2 }, std::size_t{ 1 }, std::size_t{ 49 }, std::size_t{ 98 } }) {
     CAPTURE(n);
     const std::vector<index_t> constant(n, 0);
     REQUIRE_THAT(scores::adjusted_rand(constant, constant), WithinAbs(1.0, 1e-12));
