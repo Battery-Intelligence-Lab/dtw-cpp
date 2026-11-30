@@ -28,7 +28,8 @@ print(f"Data: {X.shape[0]} series of length {X.shape[1]}")
 print(f"True clusters: {np.bincount(true_labels)}")
 print()
 
-# Compare DTW variants for clustering
+# Compare DTW variants for clustering. The groups differ by a constant offset: DDTW compares
+# shapes (derivatives) and is blind to it, so its accuracy is low here.
 variants = ["standard", "ddtw", "wdtw", "adtw"]
 
 for variant in variants:
