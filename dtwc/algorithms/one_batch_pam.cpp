@@ -220,8 +220,8 @@ namespace {
       evaluations = std::accumulate(row_evaluations.begin(), row_evaluations.end(), std::uint64_t{ 0 });
 
       // Count/mean nearest-neighbour importance weighting (Loog 2012) paired with
-      // finite-maximum scaling and unit-diagonal self-cost normalization following
-      // de Mathelin et al. (AAAI 2025) so all batch candidates remain finite during swaps.
+      // finite-maximum scaling following de Mathelin et al. (AAAI 2025) so all batch
+      // candidates remain finite during swaps. The sampled diagonal stays d(c, c) = 0.
       for (std::size_t i = 0; i < n; ++i) {
         std::size_t nearest = 0;
         double best = raw[i * m];
@@ -242,12 +242,6 @@ namespace {
 
     double estimate(std::size_t candidate, std::size_t batch_column) const
     {
-      // Replace sampled self-distance d(x, x) = 0 with the normalized table maximum 1
-      // rather than +inf so FastPAM swap evaluations over candidate medoids remain finite.
-      // Only for a strict sample: when the batch is the whole data set (m == n) the
-      // diagonal is exact and there is no sampling bias to correct.
-      if (m < n && candidate == static_cast<std::size_t>(sample[batch_column]))
-        return weights[batch_column];
       return (raw[candidate * m + batch_column] / scale) * weights[batch_column];
     }
 
@@ -403,7 +397,6 @@ core::ClusteringResult one_batch_pam(Problem &prob,
         double add_gain = 0.0;
         const double *const cand_row = distances.raw.data() + candidate * m;
         const double *const sw_col = scaled_w.data();
-        const double *const w_col = distances.weights.data();
         const auto accumulate_col = [&](std::size_t j, double d) {
           const index_t slot = nearest[j];
           if (d < nearest_distance[j]) {
@@ -413,18 +406,8 @@ core::ClusteringResult one_batch_pam(Problem &prob,
             removal_gain[static_cast<std::size_t>(slot)] += second_distance[j] - d;
           }
         };
-        const index_t self_pos = distances.sample_position[candidate];
-        if (self_pos < 0 || m == n) {
-          for (std::size_t j = 0; j < m; ++j)
-            accumulate_col(j, cand_row[j] * sw_col[j]);
-        } else {
-          const auto self_j = static_cast<std::size_t>(self_pos);
-          for (std::size_t j = 0; j < self_j; ++j)
-            accumulate_col(j, cand_row[j] * sw_col[j]);
-          accumulate_col(self_j, w_col[self_j]);
-          for (std::size_t j = self_j + 1; j < m; ++j)
-            accumulate_col(j, cand_row[j] * sw_col[j]);
-        }
+        for (std::size_t j = 0; j < m; ++j)
+          accumulate_col(j, cand_row[j] * sw_col[j]);
 
         const auto best_it = std::max_element(removal_gain.begin(), removal_gain.end());
         const index_t slot = std::distance(removal_gain.begin(), best_it);

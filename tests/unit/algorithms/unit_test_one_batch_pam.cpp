@@ -293,9 +293,10 @@ TEST_CASE("OneBatchPAM finite-maximum debiasing uses actual Dmax below one",
 
     // The experiment-code finite-max correction normalizes the fixed table by
     // Dmax=0.1, so the far nonsampled point cannot win merely because all
-    // off-diagonal distances are numerically below 1.
-    REQUIRE(result.medoid_indices == std::vector<index_t>{0});
-    REQUIRE(std::abs(result.total_cost - 0.11) <= 1e-12);
+    // off-diagonal distances are numerically below 1. The sampled "near" point
+    // covers its own cell at 0 and is the exact optimum (0.01 + 0 + 0.09).
+    REQUIRE(result.medoid_indices == std::vector<index_t>{1});
+    REQUIRE(std::abs(result.total_cost - 0.10) <= 1e-12);
   }
 
   SECTION("an all-zero table uses a finite normalization fallback") {
@@ -341,7 +342,7 @@ TEST_CASE("OneBatchPAM relative tolerance scales with the estimated cost",
   REQUIRE(initial_stats.accepted_swaps == 0);
 
   // Derived by hand. The batch is all four points (m = N, so the diagonal is the exact
-  // 0, no self-cost substitution), the table maximum is 1, and every point is its own
+  // 0), the table maximum is 1, and every point is its own
   // nearest batch point, so each NNIW weight is 1. Columns 0..3 cost 0.02, 0.01, 0, 0
   // against medoids {3, 2}: the estimate is 0.03, the exact cost. Candidate 0 replacing
   // medoid 2 gains 0 (columns fall to 0, 0.01, 0.02, 0); candidate 1 replacing medoid 2
@@ -370,8 +371,8 @@ TEST_CASE("OneBatchPAM relative tolerance scales with the estimated cost",
 TEST_CASE("OneBatchPAM with the batch equal to the data set finds the exact optimum",
           "[one_batch_pam][regression]")
 {
-  // m = N: no sampling bias, so a medoid must not pay a self-cost on its own column.
-  // The optimum is series 1 and the far series (cost 0.2); the old unit self-cost gave 99.9.
+  // m = N: a medoid in the batch pays d(c, c) = 0 on its own column. The optimum is
+  // series 1 and the far series (cost 0.2); a unit self-cost on that column gave 99.9.
   Problem problem("one_batch_whole_batch");
   problem.set_data(Data(std::vector<std::vector<data_t>>{{0.0}, {0.1}, {0.2}, {100.0}},
                         std::vector<std::string>{"a", "b", "c", "far"}));
@@ -383,6 +384,29 @@ TEST_CASE("OneBatchPAM with the batch equal to the data set finds the exact opti
     const auto result = algorithms::one_batch_pam(problem, options);
     REQUIRE(std::abs(result.total_cost - 0.2) <= 1e-9);
   }
+}
+
+TEST_CASE("OneBatchPAM with a strict sample can pick a sampled outlier as medoid",
+          "[one_batch_pam][regression]")
+{
+  // 157 zeros, 0.1, 0.2 and one outlier at 100; k = 2. The optimum is a zero plus the
+  // outlier (cost 0.3). A batch point must cover its own cell at d(c, c) = 0; with a unit
+  // self-cost the outlier, once in the batch (seed 1), could never become a medoid.
+  std::vector<std::vector<data_t>> series(157, std::vector<data_t>{0.0});
+  series.push_back({0.1});
+  series.push_back({0.2});
+  series.push_back({100.0});
+  std::vector<std::string> names;
+  for (std::size_t i = 0; i < series.size(); ++i) names.push_back("s" + std::to_string(i));
+  Problem problem("one_batch_sampled_outlier");
+  problem.set_data(Data(std::move(series), std::move(names)));
+
+  algorithms::OneBatchPAMOptions options;
+  options.n_clusters = 2;
+  options.batch_size = 120;
+  options.random_seed = 1;
+  const auto result = algorithms::one_batch_pam(problem, options);
+  REQUIRE(std::abs(result.total_cost - 0.3) <= 1e-9);
 }
 
 TEST_CASE("OneBatchPAM handles k=1, k=N, and invalid options",
@@ -524,7 +548,7 @@ TEST_CASE("OneBatchPAM's final assignment is the serial scan at every thread cou
   algorithms::OneBatchPAMOptions options;
   options.n_clusters = k;
   options.batch_size = m;
-  options.random_seed = 3;
+  options.random_seed = 4;
 
   const auto run = [&](int threads, algorithms::OneBatchPAMStats &stats) {
     const ThreadCount scope(threads);
