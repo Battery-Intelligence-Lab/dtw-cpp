@@ -23,6 +23,8 @@ A release's Windows archive (`dtwc-<version>-Windows-AMD64.zip`) holds two build
 
 The Linux CLI archive (`dtwc-<version>-Linux-x86_64.tar.gz`) is built with Clang inside a `manylinux_2_28` (AlmaLinux 8) container at `x86-64-v3` and bundles `libhighs` and LLVM's `libomp` under `lib/` (resolved via `$ORIGIN/../lib`). It runs on Linux distributions with `glibc >= 2.28` and `libstdc++` supporting `GLIBCXX_3.4.25` (such as RHEL/AlmaLinux/Rocky 8+, Ubuntu 20.04+, Debian 10+, and typical HPC compute nodes) without requiring a system OpenMP package.
 
+The macOS CLI archive (Apple Silicon only, named by the same pattern: `dtwc-<version>-Darwin-arm64.tar.gz`) is built for macOS 13.3 or later and bundles the OpenMP runtime it links, as the Linux one does.
+
 ## Dependencies
 
 Install before building from source:
@@ -56,12 +58,12 @@ cmake --build build --config Release -j4
 cd build && ctest -C Release
 ```
 
-From the repository root, `./build/bin/dtwc_cl` runs the command line interface. `-j4` runs four parallel build jobs; on a machine with more cores you may use up to twice the number of processors (on Linux, `-j$(( $(nproc) * 2 -1))`). If the program crashes, build with `cmake --build build --config Debug` for a better message. For further information on using CMake, see the [CMake guide](https://cmake.org/cmake/help/git-stage/index.html).
+From the repository root, `./build/bin/dtwc_cl` runs the command line interface. `-j4` runs four parallel build jobs; on a machine with more cores you may use up to twice the number of processors (on Linux, `-j$(( $(nproc) * 2 -1))`). If the program crashes, configure a Debug build for a better message: `cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug`, then `cmake --build build-debug` (`--config Debug` only selects the type with a Visual Studio generator). For further information on using CMake, see the [CMake guide](https://cmake.org/cmake/help/git-stage/index.html).
 
 ### Maintainer build (`DTWC_DEV_MODE=ON`)
 
 ```bash
-cmake -S . -B build-dev -DDTWC_DEV_MODE=ON -DDTWC_BUILD_TESTING=ON
+cmake -S . -B build-dev -DCMAKE_BUILD_TYPE=Debug -DDTWC_DEV_MODE=ON -DDTWC_BUILD_TESTING=ON
 cmake --build build-dev --config Debug -j
 ctest --test-dir build-dev -C Debug
 ```
