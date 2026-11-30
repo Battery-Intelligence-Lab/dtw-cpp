@@ -7,6 +7,8 @@ PROJECT_BRIEF          = "A faster time-series clustering library in C++"
 PROJECT_LOGO           = ./docs/static/docs_logo.png
 OUTPUT_DIRECTORY       = build/Doxygen
 TOC_INCLUDE_HEADINGS   = 5
+# The Hugo pages link to lower-case file names (classdtwc_1_1_problem.html); NO gives them on Linux CI and on Windows/macOS.
+CASE_SENSE_NAMES       = NO
 EXTRACT_ALL            = YES
 INPUT                  = ./dtwc \
                          ./examples \
