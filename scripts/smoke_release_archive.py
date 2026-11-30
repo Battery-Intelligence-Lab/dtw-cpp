@@ -385,9 +385,13 @@ def main() -> None:
         fixture.write_text(FIXTURE, encoding="utf-8")
         # The Windows archive holds MSVC's build beside clang-cl's: the same run for each, into
         # its own folder (a mapped matrix left in the folder would be resumed, not filled).
-        for executable in (cli, cli.with_name("dtwc_cl_msvc.exe")):
-            if not executable.exists():
-                continue
+        clis = [cli]
+        if archive.suffix == ".zip":
+            msvc_cli = cli.with_name("dtwc_cl_msvc.exe")
+            if not msvc_cli.exists():
+                raise RuntimeError(f"the Windows archive lacks {msvc_cli.name}")
+            clis.append(msvc_cli)
+        for executable in clis:
             output = scratch / executable.stem
             completed = subprocess.run(
                 [
