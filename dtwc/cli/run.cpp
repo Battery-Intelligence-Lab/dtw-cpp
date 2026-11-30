@@ -1061,8 +1061,9 @@ void save_outputs_and_checkpoint(RunContext &ctx)
       };
   }
   if (checkpoint_failure)
-    throw IOError("--checkpoint '" + config.checkpoint + "': the distance checkpoint cannot be saved (the results are "
-                  "written to '" + config.output + "'); " + *checkpoint_failure);
+    throw IOError("--checkpoint '" + config.checkpoint + "': the distance checkpoint cannot be saved"
+                  + (config.output.empty() ? "" : " (the results are written to '" + config.output + "')") + "; "
+                  + *checkpoint_failure);
 }
 
 /// The run itself; `data` holds in-memory series, else config.input is read; `solver`, where given, clusters MIP on
