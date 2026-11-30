@@ -24,8 +24,8 @@ Read-only quick reference for DTWC++ v2.0 (`dtwcpp` in Python, `+dtwc` in MATLAB
 | Method | Matrix Built? | Notes |
 |---|---|---|
 | `auto` | Depends | `pam` for $N \le 5000$ (CPU) or any $N$ on GPU/`cpu+gpu`, `clara` above 5000 or when matrix exceeds `--ram-limit` |
-| `pam` | Yes | FasterPAM exact eager-swap $k$-medoids |
-| `clara` | Samples only | FastCLARA subsamples + single parallel/GPU assignment pass; streams Arrow IPC / Parquet under `--ram-limit` |
+| `pam` | Yes | FasterPAM eager-swap $k$-medoids |
+| `clara` | Samples only | FastCLARA subsamples + single parallel/GPU assignment pass; streams Arrow IPC (any build) under `--ram-limit`; Parquet streams only in `dtwc_cl` or C++ built with `-DDTWC_ENABLE_ARROW=ON` |
 | `onebatch` | No | OneBatchPAM fixed-batch $k$-medoids (CPU) |
 | `kmedoids` | Yes | Lloyd's alternating $k$-medoids |
 | `mip` | Yes | Exact $p$-median MIP via HiGHS (`highspy` in wheels) or Gurobi (`-DDTWC_ENABLE_GUROBI=ON`) |

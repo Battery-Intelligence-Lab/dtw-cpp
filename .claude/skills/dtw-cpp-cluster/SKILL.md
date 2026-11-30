@@ -29,7 +29,7 @@ print("GPU:", dtwcpp.gpu_available(), dtwcpp.gpu_info(), dtwcpp.test.gpu())
    - If NaNs are present, choose `missing_strategy` (`"zero_cost"`, `"arow"`, or `"interpolate"`). Note non-Standard variants require `missing_strategy="error"`.
 2. Choose `method` (default `"auto"` picks `pam` up to 5,000 series on CPU or any size on GPU/`cpu+gpu`, and `clara` above 5,000 or when the distance matrix exceeds `--ram-limit`):
    - `pam`: FasterPAM on full distance matrix.
-   - `clara`: FastCLARA subsample PAM + single assignment pass; streams Arrow IPC / Parquet under `ram_limit`.
+   - `clara`: FastCLARA subsample PAM + single assignment pass; streams Arrow IPC (any build) under `ram_limit`; Parquet streams only in `dtwc_cl` or C++ built with `-DDTWC_ENABLE_ARROW=ON`.
    - `onebatch`: OneBatchPAM matrix-free batch objective.
    - `kmedoids`: Lloyd's $k$-medoids.
    - `mip` / `lrcore`: exact $p$-median solvers.
@@ -57,12 +57,15 @@ res = dc.cluster(
     # no_report=True,  # pass to cluster() to suppress <name>_report.txt and Result.report
 )
 print(res.summary())
-print("davies_bouldin:", res.score("davies_bouldin"), "inertia:", res.score("inertia"))
-# Note: silhouette / res.distance_matrix materialize an O(N^2) matrix on
-# matrix-free methods (onebatch/clara/tadpole) and raise InvalidInput when streamed.
-if K > 1 and res.device != "hpc":
+# Scores raise InvalidInput on an hpc or streamed result (silhouette / res.distance_matrix
+# materialize an O(N^2) matrix on matrix-free methods: onebatch/clara/tadpole);
+# davies_bouldin and silhouette are undefined for K = 1.
+if res.device != "hpc":
     try:
-        print("silhouette:", res.score("silhouette"))
+        print("inertia:", res.score("inertia"))
+        if K > 1:
+            print("davies_bouldin:", res.score("davies_bouldin"))
+            print("silhouette:", res.score("silhouette"))
     except dc.InvalidInput:
         pass
 ```
