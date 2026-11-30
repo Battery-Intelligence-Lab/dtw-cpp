@@ -231,7 +231,7 @@ namespace {
         for (std::size_t q = 0; q < size; ++q)
           cost += static_cast<double>(matrix[core::tri_index(static_cast<std::size_t>(cand), static_cast<std::size_t>(mem[q]))]);
 
-        if (cost < best_cost || (cost == best_cost && cand < best_idx)) {
+        if (cost < best_cost) {
           best_cost = cost;
           best_idx = cand;
         }
