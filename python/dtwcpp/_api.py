@@ -41,12 +41,10 @@ _FORMS = ("series go in as a 2-D array (one series per row), a list of 1-D serie
 
 def _float64(values):
     """``values`` as float64, refusing complex values: numpy casts a complex
-    array to its real part with only a ComplexWarning. A list goes to numpy as
-    it is, which refuses a complex number in it and reads a None as NaN."""
-    if not isinstance(values, (list, tuple)):
-        values = np.asarray(values)  # through __array__: no copy, no array function
-        if values.dtype.kind == "c":
-            raise _NotSeries("Complex data not supported: " + _FORMS + " of real numbers.")
+    array to its real part with only a ComplexWarning. A None in a list reads as NaN."""
+    values = np.asarray(values)  # through __array__: no copy, no array function
+    if values.dtype.kind == "c":
+        raise _NotSeries("Complex data not supported: " + _FORMS + " of real numbers.")
     return np.asarray(values, dtype=np.float64)
 
 
