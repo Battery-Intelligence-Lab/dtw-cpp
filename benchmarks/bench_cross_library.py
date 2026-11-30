@@ -98,16 +98,7 @@ def bench_dtwcpp_distance(x: np.ndarray, y: np.ndarray) -> float:
 
 def bench_dtwcpp_distmat(data: np.ndarray, band: int = -1) -> np.ndarray:
     import dtwcpp
-    n = len(data)
-    dm = np.zeros((n, n))
-    for i in range(n):
-        for j in range(i + 1, n):
-            if band > 0:
-                d = dtwcpp.distance.dtw(data[i], data[j], band=band)
-            else:
-                d = dtwcpp.distance.dtw(data[i], data[j])
-            dm[i, j] = dm[j, i] = d
-    return dm
+    return dtwcpp.compute_distance_matrix(data, band=band)
 
 
 def bench_dtwcpp_cluster(data: np.ndarray, k: int) -> Any:
