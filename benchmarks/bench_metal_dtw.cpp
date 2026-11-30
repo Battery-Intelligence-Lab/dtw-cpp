@@ -210,7 +210,7 @@ BENCHMARK(BM_metal_flops)
 
 // CPU reference at matching sizes so the JSON output has an apples-to-apples
 // comparison row. Uses the library's fill_distance_matrix via Problem.
-static void BM_cpu_distanceMatrix(benchmark::State &state)
+static void cpu_fill(benchmark::State &state, int band)
 {
   const int N = static_cast<int>(state.range(0));
   const int L = static_cast<int>(state.range(1));
@@ -226,7 +226,7 @@ static void BM_cpu_distanceMatrix(benchmark::State &state)
     dtwc::Data data{std::move(vecs_copy), std::move(names_copy)};
     dtwc::Problem prob;
     prob.set_data(std::move(data));
-    prob.set_band(-1);
+    prob.set_band(band);
     prob.set_device(dtwc::Device::CPU);
     prob.fill_distance_matrix();
     benchmark::ClobberMemory();
@@ -236,6 +236,11 @@ static void BM_cpu_distanceMatrix(benchmark::State &state)
   state.counters["pairs"] = static_cast<double>(pairs);
   state.counters["N"] = N;
   state.counters["L"] = L;
+}
+
+static void BM_cpu_distanceMatrix(benchmark::State &state)
+{
+  cpu_fill(state, -1);
 }
 
 BENCHMARK(BM_cpu_distanceMatrix)
@@ -253,28 +258,8 @@ BENCHMARK(BM_cpu_distanceMatrix)
 // Fixed band=100 (user-requested: <4s CPU for 75×10000).
 static void BM_cpu_distanceMatrix_b100(benchmark::State &state)
 {
-  const int N = static_cast<int>(state.range(0));
-  const int L = static_cast<int>(state.range(1));
   const int band = 100;
-  auto series = make_series_set(N, L);
-
-  std::vector<std::vector<dtwc::data_t>> vecs = series;
-  std::vector<std::string> names(N);
-  for (int i = 0; i < N; ++i) names[i] = "s" + std::to_string(i);
-
-  for (auto _ : state) {
-    auto vecs_copy = vecs;
-    auto names_copy = names;
-    dtwc::Data data{std::move(vecs_copy), std::move(names_copy)};
-    dtwc::Problem prob;
-    prob.set_data(std::move(data));
-    prob.set_band(band);
-    prob.set_device(dtwc::Device::CPU);
-    prob.fill_distance_matrix();
-    benchmark::ClobberMemory();
-  }
-  state.counters["N"] = N;
-  state.counters["L"] = L;
+  cpu_fill(state, band);
   state.counters["band"] = band;
 }
 
@@ -290,31 +275,8 @@ BENCHMARK(BM_cpu_distanceMatrix)
 
 static void BM_cpu_distanceMatrix_banded(benchmark::State &state)
 {
-  const int N = static_cast<int>(state.range(0));
-  const int L = static_cast<int>(state.range(1));
-  const int band = std::max(1, L / 10);
-  auto series = make_series_set(N, L);
-
-  std::vector<std::vector<dtwc::data_t>> vecs = series;
-  std::vector<std::string> names(N);
-  for (int i = 0; i < N; ++i) names[i] = "s" + std::to_string(i);
-
-  for (auto _ : state) {
-    auto vecs_copy = vecs;
-    auto names_copy = names;
-    dtwc::Data data{std::move(vecs_copy), std::move(names_copy)};
-    dtwc::Problem prob;
-    prob.set_data(std::move(data));
-    prob.set_band(band);
-    prob.set_device(dtwc::Device::CPU);
-    prob.fill_distance_matrix();
-    benchmark::ClobberMemory();
-  }
-
-  const int64_t pairs = static_cast<int64_t>(N) * (N - 1) / 2;
-  state.counters["pairs"] = static_cast<double>(pairs);
-  state.counters["N"] = N;
-  state.counters["L"] = L;
+  const int band = std::max(1, static_cast<int>(state.range(1)) / 10);
+  cpu_fill(state, band);
   state.counters["band"] = band;
 }
 
