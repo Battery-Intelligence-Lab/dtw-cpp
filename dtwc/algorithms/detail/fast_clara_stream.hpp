@@ -243,8 +243,7 @@ core::ClusteringResult fast_clara_chunked_pass(
  * returned to the system, core::release_free_memory) before the next is read; so is the union's, before the pass.
  *
  * `prob` holds no series; its distance takes the series' features a time step from its data (an empty Data of the
- * file's ndim, for a file of more than one). Static so each including TU gets a local instantiation and GCC inlines
- * the assignment into its caller.
+ * file's ndim, for a file of more than one).
  */
 template <bool F32, typename Reader>
 core::ClusteringResult fast_clara_chunked(Problem &prob, const CLARAOptions &opts, const Reader &reader,
