@@ -65,7 +65,8 @@ void append_series(const ArrowSchema *schema, const ArrowArray *array,
   } else if (view.storage_type == NANOARROW_TYPE_STRUCT) {
     for (int64_t c = 0; c < view.n_children; ++c) {
       const ArrowArrayView *child = view.children[c];
-      if (list_view == nullptr && is_list(child->storage_type))
+      if (list_view == nullptr && is_list(child->storage_type) && child->n_children >= 1
+          && is_floating(child->children[0]->storage_type))
         list_view = child;
       else if (name_view == nullptr && is_string(child->storage_type))
         name_view = child;

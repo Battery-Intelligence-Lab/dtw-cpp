@@ -187,3 +187,35 @@ TEST_CASE("Arrow ingest: top-level non-list is rejected", "[arrow][reject]")
   REQUIRE_THROWS_AS(dtwc::io::data_from_arrow(&schema, &array), dtwc::InvalidInput);
   release_both(&schema, &array);
 }
+
+TEST_CASE("Arrow ingest: a struct's list<string> child does not hide its list<double> child", "[arrow][oracle]")
+{
+  // struct< tags: list<utf8>, data: list<double> >, one row: tags = {"a"}, data = {1.5, 2.5}.
+  ArrowSchema schema;
+  ArrowArray array;
+  ArrowSchemaInit(&schema);
+  REQUIRE(ArrowSchemaSetType(&schema, NANOARROW_TYPE_STRUCT) == NANOARROW_OK);
+  REQUIRE(ArrowSchemaAllocateChildren(&schema, 2) == NANOARROW_OK);
+  REQUIRE(ArrowSchemaInitFromType(schema.children[0], NANOARROW_TYPE_LIST) == NANOARROW_OK);
+  REQUIRE(ArrowSchemaSetType(schema.children[0]->children[0], NANOARROW_TYPE_STRING) == NANOARROW_OK);
+  REQUIRE(ArrowSchemaInitFromType(schema.children[1], NANOARROW_TYPE_LIST) == NANOARROW_OK);
+  REQUIRE(ArrowSchemaSetType(schema.children[1]->children[0], NANOARROW_TYPE_DOUBLE) == NANOARROW_OK);
+  ArrowError error;
+  REQUIRE(ArrowArrayInitFromSchema(&array, &schema, &error) == NANOARROW_OK);
+  REQUIRE(ArrowArrayStartAppending(&array) == NANOARROW_OK);
+  REQUIRE(ArrowArrayAppendString(array.children[0]->children[0], ArrowCharView("a")) == NANOARROW_OK);
+  REQUIRE(ArrowArrayFinishElement(array.children[0]) == NANOARROW_OK);
+  REQUIRE(ArrowArrayAppendDouble(array.children[1]->children[0], 1.5) == NANOARROW_OK);
+  REQUIRE(ArrowArrayAppendDouble(array.children[1]->children[0], 2.5) == NANOARROW_OK);
+  REQUIRE(ArrowArrayFinishElement(array.children[1]) == NANOARROW_OK);
+  REQUIRE(ArrowArrayFinishElement(&array) == NANOARROW_OK);
+  REQUIRE(ArrowArrayFinishBuildingDefault(&array, &error) == NANOARROW_OK);
+
+  const auto data = dtwc::io::data_from_arrow(&schema, &array);
+  release_both(&schema, &array);
+
+  REQUIRE(data.size() == 1);
+  REQUIRE(data.p_vec[0].size() == 2);
+  REQUIRE(data.p_vec[0][0] == 1.5);
+  REQUIRE(data.p_vec[0][1] == 2.5);
+}
