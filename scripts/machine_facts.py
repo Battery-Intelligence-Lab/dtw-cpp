@@ -344,17 +344,24 @@ def as_markdown(facts: dict[str, object]) -> str:
                      "pass `--build-dir` so the record says what was compiled.")
 
     probes = facts.get("dtwcpp")
-    if isinstance(probes, dict) and probes.get("importable"):
-        par = probes.get("parallelisation")
-        gpu = probes.get("gpu")
+    if isinstance(probes, dict):
         lines.append("")
-        if isinstance(par, dict) and "threads_engaged" in par:
-            lines.append(f"**Parallelisation proven:** {par.get('threads_engaged')} threads engaged "
-                         f"of {par.get('max_threads')} — pass={par.get('pass')}")
-        if isinstance(gpu, dict) and "backend" in gpu:
-            lines.append(f"**GPU proven:** backend={gpu.get('backend') or 'none'}, "
-                         f"device={gpu.get('device_name') or 'n/a'}, "
-                         f"validated={gpu.get('validated')}")
+        if not probes.get("importable"):
+            lines.append(f"**dtwcpp probes:** unavailable ({probes.get('reason', UNKNOWN)})")
+        else:
+            par = probes.get("parallelisation")
+            gpu = probes.get("gpu")
+            if isinstance(par, dict) and "threads_engaged" in par:
+                lines.append(f"**Parallelisation proven:** {par.get('threads_engaged')} threads engaged "
+                             f"of {par.get('max_threads')} — pass={par.get('pass')}")
+            else:
+                lines.append(f"**Parallelisation proven:** unavailable ({par})")
+            if isinstance(gpu, dict) and "backend" in gpu:
+                lines.append(f"**GPU proven:** backend={gpu.get('backend') or 'none'}, "
+                             f"device={gpu.get('device_name') or 'n/a'}, "
+                             f"validated={gpu.get('validated')}")
+            else:
+                lines.append(f"**GPU proven:** unavailable ({gpu})")
     return "\n".join(lines)
 
 
