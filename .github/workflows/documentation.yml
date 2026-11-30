@@ -144,7 +144,7 @@ jobs:
           fail_ci_if_error: false
 
       - name: Generate LCOV HTML report
-        run: genhtml coverage.info -o Coverage --ignore-errors inconsistent,mismatch,negative,unused,source,range,format,unsupported,count
+        run: genhtml coverage.info -o Coverage --ignore-errors inconsistent,mismatch,negative,unused,source,range,format,unsupported,count,category,unmapped,branch
         working-directory: build_dir
 
       - run: mv ./build_dir/Coverage ./docs/public/Coverage
@@ -294,7 +294,7 @@ jobs:
           chmod +x /tmp/llvm-gcov.sh
           lcov --gcov-tool /tmp/llvm-gcov.sh --directory . --capture --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused,source,range,format,unsupported,count
           lcov --remove coverage.info '*/tests/*' '*/extern/*' '*/_deps/*' '/usr/*' '*/catch2/*' --output-file coverage.info --ignore-errors mismatch,gcov,negative,inconsistent,unused,source,range,format,unsupported,count
-          genhtml coverage.info -o Coverage --ignore-errors inconsistent,mismatch,negative,unused,source,range,format,unsupported,count
+          genhtml coverage.info -o Coverage --ignore-errors inconsistent,mismatch,negative,unused,source,range,format,unsupported,count,category,unmapped,branch
           mv ./Coverage ../docs/public/Coverage
 
       - name: Check internal links in sibling site
