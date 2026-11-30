@@ -51,7 +51,7 @@ At $N = 3$, the two directed $3$-cycles have $\det = \pm 2$. Moreover, under the
 
 ### 2.2 Pairwise Totally Unimodular Substructures (Valid for All $N$)
 
-Although the full system is non-TU for $N \ge 3$, **any two of the three constraint families form a totally unimodular matrix for every $N \ge 1$**:
+Although the full system is non-TU for $N \ge 3$, **both pairs of constraint families that contain the Cardinality row form a totally unimodular matrix for every $N \ge 1$**; Assignment + Linking does not, by $M_3$ above:
 
 1. **(Cardinality + Assignment) is TU for all $N$.** Every matrix entry is in $\{0, 1\}$. Diagonal columns $x_{ii}$ contain two $1$s (Cardinality and $\text{Assign}(i)$), while off-diagonal columns $x_{ij}$ ($i \ne j$) contain a single $1$ ($\text{Assign}(j)$). By Hoffman–Kruskal (1956), a $\{0, 1\}$-matrix with at most two $1$s per column is TU iff the row incidence graph is bipartite; here every edge joins the Cardinality row to an $\text{Assign}(i)$ row, forming a **star graph**, which is bipartite. $\square$
 2. **(Cardinality + Linking) is TU for all $N$.** By Ghouila–Houri's (1962) criterion, let $R$ be any subset of rows. Assign sign $+1$ to the Cardinality row (if in $R$). For each facility $i$, suppose $m_i$ linking rows $x_{ij} - y_i \le 0$ belong to $R$; assign $+1$ to $\lceil m_i / 2 \rceil$ of them and $-1$ to $\lfloor m_i / 2 \rfloor$ of them (flipped if Cardinality $\notin R$). Then column $y_i$'s signed sum lies in $\{0, +1\}$ (or $\{-1, 0\}$), while each column $x_{ij}$ appears in at most one linking row and has signed sum in $\{-1, 0, +1\}$. Hence every subset of rows admits an equitable $\{ \pm 1 \}$ signing. $\square$
@@ -102,7 +102,7 @@ Motivated by Euclidean $k$-median separation guarantees (Awasthi et al., 2015, w
 
 ---
 
-## 5. `v2.0-fast` Implementation Details (`lagrangian_root.cpp`)
+## 5. Implementation Details (`lagrangian_root.cpp`)
 
 - **Zero-copy `PackedMatrixView<T>`:** `LR_core_clustering` wraps `DistanceMatrix` (in-RAM `float`/`double` or memory-mapped `.dtwm`) directly without copying into a dense $N \times N$ buffer, evaluating $\mu^{(0)}$ and $\rho(\mu)$ via cache-line-blocked 8-row sweeps (`core::for_each_point<8>`).
 - **Volume-style primal averages ([Barahona & Anbil, 2000](https://doi.org/10.1007/s101070050002)):** Dual ascent maintains exponential primal weights $\bar{y}_i \leftarrow (1 - \alpha)\bar{y}_i + \alpha\,\mathbb{I}[i \in S_k(\mu)]$ with $\alpha = \max(0.05,\, 2 / (t + 2))$, periodically extracting top-$k$ candidates by $\bar{y}$ alongside $S_k(\mu)$.
