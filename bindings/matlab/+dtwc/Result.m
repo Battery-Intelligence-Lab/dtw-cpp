@@ -47,8 +47,11 @@ classdef Result < handle
         converged
     end
 
+    properties (Access = private, Transient)
+        Handle uint64 = uint64(0)   % the run's C++ dtwc::Result, in the MEX; a saved copy holds none
+    end
+
     properties (Access = private)
-        Handle uint64 = uint64(0)   % the run's C++ dtwc::Result, in the MEX
         Name                        % the run's name, plot's title
     end
 
@@ -132,13 +135,12 @@ classdef Result < handle
                 [V, E] = eig(B);
                 [ev, idx] = sort(diag(E), 'descend');
                 ev = max(ev, 0);
-                coords = V(:, idx(1:min(2, n))) * diag(sqrt(ev(1:min(2, n))));
-                if size(coords, 2) < 2, coords(:, 2) = 0; end
+                coords = V(:, idx(1:2)) * diag(sqrt(ev(1:2)));
             end
 
             f = figure('Visible', char(p.Results.Visible));
             ax = axes('Parent', f);
-            scatter(ax, coords(:, 1), coords(:, 2), 36, double(obj.labels), 'filled');
+            scatter(ax, coords(:, 1), coords(:, 2), 36, double(obj.labels(:)), 'filled');
             if ~isempty(obj.medoids)
                 hold(ax, 'on');
                 scatter(ax, coords(obj.medoids, 1), coords(obj.medoids, 2), ...

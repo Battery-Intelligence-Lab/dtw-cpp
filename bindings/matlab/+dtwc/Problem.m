@@ -18,7 +18,7 @@ classdef Problem < handle
 %> @brief OOP wrapper for the DTWC++ Problem class.
 %> @author Volkan Kumtepeli
 %> @date 03 Apr 2026
-    properties (Access = private)
+    properties (Access = private, Transient)
         Handle uint64 = uint64(0)
     end
 
