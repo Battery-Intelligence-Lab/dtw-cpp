@@ -213,7 +213,10 @@ char delimiter_char(const std::string &delimiter)
 std::size_t ram_limit_of(nb::handle value)
 {
   if (nb::isinstance<nb::str>(value)) return dtwc::parse_ram_limit(nb::cast<std::string>(value), "ram_limit");
-  return nb::cast<std::size_t>(value);
+  std::size_t bytes = 0;
+  if (!nb::try_cast<std::size_t>(value, bytes))
+    throw dtwc::InvalidInput("ram_limit must be a non-negative byte count or a size such as '8G'.");
+  return bytes;
 }
 
 /// A Config field reached through `ref`, read and written as itself.

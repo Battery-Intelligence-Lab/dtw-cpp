@@ -171,6 +171,8 @@ class TestClusterKeywords:
         assert prob.ram_limit == 4096
         with pytest.raises(dtwcpp.InvalidInput, match="Invalid ram_limit '-1G'"):
             prob.ram_limit = "-1G"
+        with pytest.raises(dtwcpp.InvalidInput, match="non-negative byte count"):
+            prob.ram_limit = -1
         with pytest.raises(TypeError, match=r"^ram_limit must be a byte count"):
             dtwcpp.cluster([[0.0], [1.0]], k=1, ram_limit=1.5)
         assert len(dtwcpp.cluster([[0.0], [1.0], [5.0]], k=2, ram_limit="8G").labels) == 3
