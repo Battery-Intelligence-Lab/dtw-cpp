@@ -469,6 +469,8 @@ def test_save_dataset_csv_ragged_and_non_truncating(tmp_path):
     ragged = [[1.0, 2.0, 3.0], [4.0, 5.0]]
     save_dataset_csv(ragged, p)
     assert dtwcpp.load(p).as_series() == ragged
+    loaded, _ = load_dataset_csv(p)
+    assert [row.tolist() for row in loaded] == ragged
 
     sentinel = tmp_path / "keep.csv"
     sentinel.write_text("1,2\n3,4\n", encoding="utf-8")

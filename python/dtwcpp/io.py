@@ -289,7 +289,7 @@ def save_dataset_csv(
             f.write(",".join(f"{float(v):.18e}" for v in row) + "\n")
 
 
-def load_dataset_csv(path: str | Path) -> tuple[np.ndarray, list[str]]:
+def load_dataset_csv(path: str | Path) -> tuple[np.ndarray | list[np.ndarray], list[str]]:
     """Load a time-series dataset from CSV.
 
     Expects an optional header row followed by numeric rows. Only the header
@@ -298,8 +298,8 @@ def load_dataset_csv(path: str | Path) -> tuple[np.ndarray, list[str]]:
 
     Returns
     -------
-    data : np.ndarray
-        (N, L) float64 array.
+    data : np.ndarray or list of np.ndarray
+        (N, L) float64 array; a list of N float64 arrays when the series differ in length.
     names : list[str]
         Column names from the header (empty list if no header).
     """
@@ -319,8 +319,10 @@ def load_dataset_csv(path: str | Path) -> tuple[np.ndarray, list[str]]:
 
     from dtwcpp import _dtwcpp_core
     data = _dtwcpp_core._read_data(str(path), 0, skip_rows, delim)
-    rows = [data.series(i) for i in range(data.size)]
-    return np.array([row for row in rows if row], dtype=np.float64), names_out
+    rows = [row for row in map(data.series, range(data.size)) if row]
+    if len({len(row) for row in rows}) > 1:
+        return [np.asarray(row, dtype=np.float64) for row in rows], names_out
+    return np.array(rows, dtype=np.float64), names_out
 
 
 # ---------------------------------------------------------------------------
