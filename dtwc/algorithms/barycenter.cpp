@@ -443,13 +443,10 @@ Series dba(std::span<const SeriesView> series, Series center,
     require_finite_series(next, entry_point, "barycenter update");
     const double change = relative_change(center, next);
     require_finite(change, entry_point, "convergence measure");
-    const double objective = (iteration + 1 < options.max_iter && change > options.tolerance)
-      ? dba_align_and_accumulate(next, series, sums, counts, entry_point)
-      : hard_objective(next, series, entry_point);
     center = std::move(next);
-    if (change <= options.tolerance
-        || std::abs(previous - objective) <= options.tolerance * std::max(1.0, previous))
-      break;
+    if (change <= options.tolerance || iteration + 1 == options.max_iter) break;
+    const double objective = dba_align_and_accumulate(center, series, sums, counts, entry_point);
+    if (std::abs(previous - objective) <= options.tolerance * std::max(1.0, previous)) break;
     previous = objective;
   }
   return center;
