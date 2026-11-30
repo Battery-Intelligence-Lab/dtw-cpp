@@ -345,6 +345,7 @@ TEST_CASE("FasterPAM finds the true 1-medoid at k=1", "[faster_pam][k1]")
     INFO("seed=" << seed << " got=" << res.medoid_indices[0] << " oracle=" << oracle);
     REQUIRE(res.medoid_indices.size() == 1);
     REQUIRE(res.medoid_indices[0] == oracle);
+    REQUIRE(res.converged);
     for (int p = 0; p < N; ++p) REQUIRE(res.labels[p] == 0);
   }
 }

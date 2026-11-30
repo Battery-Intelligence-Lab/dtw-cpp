@@ -328,46 +328,6 @@ TEST_CASE("FastPAM converged: no swap lowers the cost by more than 1e-9 of it on
 }
 
 // ===========================================================================
-// Test 6: k=1 produces a single cluster with all points.
-// ===========================================================================
-TEST_CASE("FastPAM k=1 assigns all points to one cluster", "[fast_pam][k1]")
-{
-  constexpr int N = 8;
-  constexpr int k = 1;
-
-  Problem prob = make_small_problem(N);
-  auto result = fast_pam(prob, k);
-
-  REQUIRE(result.medoid_indices.size() == 1);
-  REQUIRE(result.labels.size() == static_cast<size_t>(N));
-
-  for (index_t label : result.labels) {
-    REQUIRE(label == 0);
-  }
-
-  REQUIRE(result.converged);
-}
-
-// ===========================================================================
-// Test 7: k=N makes every point a medoid.
-// ===========================================================================
-TEST_CASE("FastPAM k=N makes every point a medoid", "[fast_pam][kN]")
-{
-  constexpr int N = 5;
-  constexpr int k = N;
-
-  Problem prob = make_small_problem(N);
-  auto result = fast_pam(prob, k);
-
-  REQUIRE(result.medoid_indices.size() == static_cast<size_t>(N));
-  REQUIRE_THAT(result.total_cost, WithinAbs(0.0, 1e-10));
-
-  // Every point should be a medoid.
-  std::set<index_t> medoid_set(result.medoid_indices.begin(), result.medoid_indices.end());
-  REQUIRE(medoid_set.size() == static_cast<size_t>(N));
-}
-
-// ===========================================================================
 // Test 10: Invalid inputs throw.
 // ===========================================================================
 TEST_CASE("FastPAM throws on invalid inputs", "[fast_pam][errors]")

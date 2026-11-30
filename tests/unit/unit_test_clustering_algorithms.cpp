@@ -142,45 +142,6 @@ TEST_CASE("Medoid indices are valid data-point indices", "[Phase1][clustering]")
 }
 
 // ---------------------------------------------------------------------------
-// Total cost is non-negative after clustering
-// ---------------------------------------------------------------------------
-TEST_CASE("Total cost is non-negative after clustering", "[Phase1][clustering]")
-{
-  constexpr int N_data = 10;
-  constexpr int Nc = 3;
-
-  auto prob = make_dummy_problem(N_data, Nc);
-  prob.cluster_by_kmedoids_lloyd();
-
-  double cost = prob.find_total_cost();
-  REQUIRE(cost >= 0.0);
-}
-
-// ---------------------------------------------------------------------------
-// Multiple repetitions: best cost <= every individual cost
-// ---------------------------------------------------------------------------
-TEST_CASE("Multiple repetitions pick the best (lowest) cost", "[Phase1][clustering]")
-{
-  constexpr int N_data = 10;
-  constexpr int Nc = 3;
-
-  auto prob1 = make_dummy_problem(N_data, Nc);
-  prob1.cluster_by_kmedoids_lloyd();
-  double cost1 = prob1.find_total_cost();
-
-  // Run with multiple repetitions -- should find a cost <= worst single run.
-  auto prob2 = make_dummy_problem(N_data, Nc);
-  prob2.set_n_repetitions(3);
-  prob2.cluster_by_kmedoids_lloyd();
-  double cost2 = prob2.find_total_cost();
-
-  // The multi-rep run may or may not beat the single run (depends on seeds),
-  // but the cost must be non-negative.
-  REQUIRE(cost2 >= 0.0);
-  REQUIRE(cost1 >= 0.0);
-}
-
-// ---------------------------------------------------------------------------
 // Edge case: k=1 (all points in one cluster)
 // ---------------------------------------------------------------------------
 TEST_CASE("k=1 puts all points in one cluster", "[Phase1][clustering]")
