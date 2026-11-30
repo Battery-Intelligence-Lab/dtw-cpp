@@ -108,7 +108,7 @@ Available variants: `standard`, `ddtw`, `wdtw`, `adtw`, `softdtw` (alias
 |------|-------------|---------|
 | `--sample-size <int>` | Subsample size (-1 = auto) | -1 |
 | `--n-samples <int>` | Number of independent subsamples | 5 |
-| `--seed <int>` | Invocation-local seed for stochastic clustering (PAM, OneBatchPAM, CLARA) and the MIP warm start | 42 |
+| `--seed <int>` | Invocation-local seed for stochastic clustering (PAM, kMedoids, OneBatchPAM, CLARA) and the MIP warm start | 42 |
 
 The default seed is identical across the C++, Python, MATLAB, sklearn, and CLI
 seed-aware routes. Supplying `--seed` does not consume the legacy process-global
@@ -355,8 +355,7 @@ float32`, and on Metal a GPU index other than 0 or `--gpu-precision fp64`, exit 
 before the input is read; a build without a GPU backend refuses `gpu` naming the
 build flag, and so does a machine with no usable GPU, or no GPU `N` (the device is
 asked for before the input is read, so beside `--checkpoint` it is the device that is
-refused, not the `--gpu-precision` rule above). `--device hpc` exits 1: `dtwc_cl`
-computes where it runs.
+refused, not the `--gpu-precision` rule above).
 
 `--fallback` makes the device a wish. Each refusal in the paragraph above, and a
 `cpu+gpu` request a build or a streamed run cannot take, then runs on the CPU
@@ -367,7 +366,8 @@ fallback is never silent. Only what is known
 before a series is read falls back: a failure once the GPU has begun (out of memory,
 a CUDA call that fails) still exits 1. `dtwc_cl --device gpu --fallback ...` is the
 command that uses the GPU where there is one and the CPU where there is none; the
-[Devices](../../guides/devices/) page has the rule.
+[Devices](../../guides/devices/) page has the rule. `--device hpc` exits 1, with
+`--fallback` too: `dtwc_cl` computes where it runs.
 
 `--device cpu+gpu` (a CUDA build with a device) fills the distance matrix of those
 methods on the CPU's threads and the GPU at once, and splits FastCLARA's assignment
@@ -503,8 +503,8 @@ dtwc_cl --config config.yaml
 ```bash
 # Save <name>.dtwm to ./checkpoints at the end; the same command, run again, resumes from it
 # (--checkpoint-interval 100 also saves it during the fill)
-dtwc_cl -i data.csv -k 5 --checkpoint ./checkpoints
-dtwc_cl -i data.csv -k 5 --checkpoint ./checkpoints
+dtwc_cl -i data.csv -k 5 --method pam --checkpoint ./checkpoints
+dtwc_cl -i data.csv -k 5 --method pam --checkpoint ./checkpoints
 ```
 
 All flags are case-insensitive for enum values (e.g., `--method PAM` works the same as `--method pam`).
