@@ -55,7 +55,6 @@ end
 function test_every_cpp_method_name_is_reachable(testCase)
     X = testCase.TestData.X;
     k = testCase.TestData.k;
-    cwdCleanup = scratch_working_directory(); %#ok<NASGU>
     names = {'pam', 'kmedoids', 'clara', 'onebatch', 'lrcore', 'tadpole', ...
              'hierarchical', 'hclust', 'auto'};
     skipped = 0;
@@ -128,7 +127,6 @@ function test_kmedoids_routes_to_problem_cluster_not_fast_pam(testCase)
 %   Problem::cluster() with Method::Kmedoids -- the oracle below.
     X = testCase.TestData.X;
     k = testCase.TestData.k;
-    cwdCleanup = scratch_working_directory(); %#ok<NASGU>
     oracle = problem_with(X, 'dataset');
     oracle.set_band(-1);
     oracle.set_max_iter(100);
@@ -736,13 +734,10 @@ end
 
 function cleaner = scratch_working_directory()
 %SCRATCH_WORKING_DIRECTORY cd into a fresh temp directory for the caller's life.
-%   The Kmedoids route persists Lloyd artifacts under './results', relative to
-%   the process working directory, where concurrent runs would collide.
 %   Restored and removed by the returned onCleanup.
     previous = pwd;
     scratch = [tempname '_dtwc_cwd'];
     mkdir(scratch);
-    mkdir(fullfile(scratch, 'results'));  % Lloyd writes there and does not create it
     cd(scratch);
     cleaner = onCleanup(@() restore_working_directory(previous, scratch));
 end

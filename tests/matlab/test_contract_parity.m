@@ -350,6 +350,7 @@ function test_tier1_result_save_and_plot(testCase)
 %   Result.save(dir) writes the 4 CSVs and the run report; Result.plot() renders (headless).
     res = dtwc.cluster(testCase.TestData.X, testCase.TestData.k);
     outdir = fullfile(tempdir, ['dtwc_parity_' num2str(feature('getpid'))]);
+    testCase.addTeardown(@() rmdir(outdir, 's'));
     res.save(outdir);
     nm = 'dataset';
     for suffix = {'_labels.csv', '_medoids.csv', '_distance_matrix.csv', '_silhouettes.csv', '_report.txt'}
@@ -358,7 +359,22 @@ function test_tier1_result_save_and_plot(testCase)
     end
     ax = res.plot();
     verifyTrue(testCase, isa(ax, 'matlab.graphics.axis.Axes'));
-    close all force;
+    close(ax.Parent);
+    % Three series: a 1 x 3 CData would read as one RGB colour.
+    ax = dtwc.cluster(testCase.TestData.X(1:3, :), 2).plot('Visible', 'off');
+    verifySize(testCase, ax.Children(end).CData, [3 1]);
+    close(ax.Parent);
+end
+
+function test_a_saved_result_does_not_own_the_run(testCase)
+%   save/load must not carry the C++ handle: clearing the loaded copy frees nothing.
+    res = dtwc.cluster(testCase.TestData.X, testCase.TestData.k);
+    mat_path = [tempname '.mat'];
+    testCase.addTeardown(@() delete(mat_path));
+    save(mat_path, 'res');
+    loaded = load(mat_path);
+    clear loaded;
+    verifyTrue(testCase, isscalar(res.score('silhouette')));
 end
 
 function test_device_names_are_read_by_the_cpp_grammar(testCase)
@@ -615,8 +631,33 @@ function test_problem_methods_all_callable(testCase)
     prob.set_distance_matrix(D);
     prob.refresh_distance_matrix();             % clears cached matrix
     csvpath = fullfile(tempdir, 'dtwc_parity_D.csv');
+    testCase.addTeardown(@() delete(csvpath));
     writematrix(D, csvpath);
     prob.read_distance_matrix(csvpath);
+    verifyEqual(testCase, prob.distance_matrix(), D, 'RelTol', 1e-10);
+end
+
+function test_problem_writeback_replaces_poisoned_state(testCase)
+%   The Problem's stored labels and medoids are overwritten by each clustering
+%   call: after a k = 3 fast_pam, a k = 2 call leaves the k = 2 result stored.
+%   All 28 off-diagonal L1-DTW distances of X are distinct; the k = 2 optimum
+%   is the unique medoid set {2, 7}, cost 87 (the next best is 89).
+    X = [ 0  1  0  2;  1  0  2  1;  3  5  2  4;  6  2  7  3; ...
+         20 21 19 22; 22 18 25 20; 26 25 29 23; 31 28 27 35];
+    prob = dtwc.Problem('writeback');
+    prob.set_data(X);
+    poison = dtwc.fast_pam(prob, 3, 'MaxIter', 100, 'Seed', 29);
+    verifyEqual(testCase, poison.labels, [2 2 2 2 1 1 1 3]);
+    verifyEqual(testCase, poison.medoid_indices, [6 2 8]);
+    verifyEqual(testCase, prob.labels(), poison.labels);
+    verifyEqual(testCase, prob.medoids(), poison.medoid_indices);
+    target = dtwc.fast_pam(prob, 2, 'MaxIter', 100, 'Seed', 42);
+    verifyEqual(testCase, target.labels, [2 2 2 2 1 1 1 1]);
+    verifyEqual(testCase, target.medoid_indices, [7 2]);
+    verifyEqual(testCase, target.total_cost, 87);
+    verifyEqual(testCase, prob.labels(), target.labels);
+    verifyEqual(testCase, prob.medoids(), target.medoid_indices);
+    verifyEqual(testCase, prob.n_clusters(), 2);
 end
 
 function test_problem_semantic_setters_invalidate_dense_cache(testCase)
