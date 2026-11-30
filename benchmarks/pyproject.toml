@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Benchmark scripts for DTWC++"
 requires-python = ">=3.10"
 dependencies = [
-    "numpy>=1.26",
+    "numpy>=1.26,<2.4",  # drop the cap once a stable numba supports numpy 2.4 (tslearn, aeon need numba)
     "pandas>=2.0",
     "dtaidistance>=2.3",
     "pyclustering>=0.10",  # dtaidistance KMedoids.fit
