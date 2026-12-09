@@ -156,3 +156,16 @@ int main()
   return (exact.converged && !bres.barycenters.empty()) ? 0 : 1;
 }
 ```
+
+## Python scripts and helper modules
+
+`examples/python/` holds nine runnable scripts, `01_quickstart.py` to
+`09_device_clustering.py`, and three helper modules for logged, power-like
+signals. The helpers are plain files, not part of the `dtwcpp` package: copy the
+one you need beside your own script.
+
+| Module | Use |
+| --- | --- |
+| `preprocess.py` | Prepare logged signals for clustering by shape. `power_signal` strips the idle ends, drops sample-and-hold repeats, optionally smooths (needs SciPy), takes the first difference and z-normalises. |
+| `features.py` | A baseline without DTW. `summarise` returns one row of summary statistics per series, for any Euclidean clusterer. |
+| `diagnose.py` | Check a clustering. `diagnose_clusters` flags very small clusters, medoids that are mostly idle, clusters that only follow series length, and one cluster that holds nearly everything. |
