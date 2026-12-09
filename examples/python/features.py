@@ -82,6 +82,11 @@ def summarise(
         ``True`` because most Euclidean clusterers assume unit-scale features.
         Columns with zero variance are returned as zero columns.
 
+    Raises
+    ------
+    ValueError
+        When a feature is not finite: a series holds NaN or an infinite value.
+
     Returns
     -------
     matrix : ndarray of shape (N, K)
@@ -100,6 +105,14 @@ def summarise(
     for j, (_, fn) in enumerate(feats.items()):
         for i, a in enumerate(arrs):
             mat[i, j] = fn(a)
+
+    bad = np.argwhere(~np.isfinite(mat))
+    if bad.size:
+        i, j = bad[0]
+        raise ValueError(
+            f"summarise: feature '{names[j]}' of series {i} is not finite; "
+            "remove NaN and infinite values from the series first."
+        )
 
     if standardise:
         mu = mat.mean(axis=0)

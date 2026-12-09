@@ -57,11 +57,12 @@ def within_between_length_ratio(
 
     Returns ``var_within / var_between`` weighted by cluster size. Ratio < 0.5
     suggests cluster labels are a length proxy — i.e. the clustering is just
-    measuring how long each series is, not its shape.
+    measuring how long each series is, not its shape. Returns 1.0 when there
+    is nothing to compare: no series, or all of one length.
     """
     L = np.asarray(series_lengths, dtype=np.float64)
     lab = _as_int_array(labels)
-    if L.size == 0:
+    if L.size == 0 or L.var() == 0:
         return 1.0
     overall_mean = L.mean()
     within_sum = 0.0
@@ -148,20 +149,13 @@ def diagnose_clusters(
             f"(>{idle_medoid_fraction:.0%})"
         )
 
-    lens = [len(s) for s in series]
-    L_arr = np.asarray(lens, dtype=np.float64)
-    if L_arr.var() == 0:
-        # All series same length — length cannot dominate, check is meaningless.
-        ratio = 1.0
-        length_dom = False
-    else:
-        ratio = within_between_length_ratio(lens, labels)
-        length_dom = ratio < length_ratio_floor
-        if length_dom:
-            flags.append(
-                f"length-dominated: within/between length-variance ratio = "
-                f"{ratio:.2f} (<{length_ratio_floor})"
-            )
+    ratio = within_between_length_ratio([len(s) for s in series], labels)
+    length_dom = ratio < length_ratio_floor
+    if length_dom:
+        flags.append(
+            f"length-dominated: within/between length-variance ratio = "
+            f"{ratio:.2f} (<{length_ratio_floor})"
+        )
 
     n_total = sum(sizes)
     share = max(sizes) / n_total if n_total else 0.0
