@@ -10,10 +10,14 @@ merges them with benchmark_meta.json hardware info, and writes a single
 JSON file suitable for the docs website.
 
 Usage:
-    python benchmarks/aggregate_results.py results/ucr_benchmark_cpu_12345/
-    python benchmarks/aggregate_results.py results/ucr_benchmark_cpu_* results/ucr_benchmark_gpu_* -o benchmarks/ucr_results.json
+    python benchmarks/aggregate_results.py results/ucr_benchmark_cpu_12345/ -o ucr_results.json
+    python benchmarks/aggregate_results.py results/ucr_benchmark_cpu_* results/ucr_benchmark_gpu_* -o ucr_results.json
 
-Output schema (ucr_benchmark_results.json):
+The output file must be named: benchmarks/ucr_benchmark_results.json is the record behind
+the published ledger (ucr_benchmark_results.md) and has another layout, so nothing is
+written there by default.
+
+Output schema:
 {
     "version": "1.0",
     "generated": "2026-04-09T...",
@@ -161,8 +165,8 @@ def main():
     parser.add_argument(
         "-o", "--output",
         type=Path,
-        default=Path("benchmarks/ucr_benchmark_results.json"),
-        help="Output JSON file (default: benchmarks/ucr_benchmark_results.json)",
+        required=True,
+        help="Output JSON file",
     )
     parser.add_argument(
         "--quiet", "-q",
