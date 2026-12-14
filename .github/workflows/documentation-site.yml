@@ -158,9 +158,14 @@ jobs:
         if: steps.site_cfg.outputs.has_hugo == 'true'
         run: cmake --build build_dir --parallel 2
 
+      # The coverage counters are shared memory, and threads on different CPUs fight over them, so the instrumented
+      # tests run on one CPU, one program at a time. The single-thread warning test runs apart: it has to see every
+      # CPU. No test program may take more than 15 minutes.
       - name: Run tests
         if: steps.site_cfg.outputs.has_hugo == 'true'
-        run: ctest -j2 -C RelWithDebInfo --output-on-failure --timeout 3600
+        run: |
+          taskset -c 0 ctest -C RelWithDebInfo --output-on-failure --timeout 900 -E '^test_cli_single_thread$'
+          ctest -C RelWithDebInfo --output-on-failure --timeout 900 -R '^test_cli_single_thread$'
         working-directory: build_dir
         env:
           OMP_NUM_THREADS: 2
