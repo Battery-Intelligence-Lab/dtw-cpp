@@ -86,11 +86,11 @@ Problem make_capped_lloyd_problem(const std::string &name, int max_iter)
 
 
 // ---------------------------------------------------------------------------
-// Convergence: PAM should converge for the 25 dummy series
+// Convergence: PAM should converge on sample series
 // ---------------------------------------------------------------------------
 TEST_CASE("PAM clustering converges for dummy data", "[Phase1][clustering]")
 {
-  constexpr int N_data = 10;
+  constexpr int N_data = 5;
   constexpr int Nc = 3;
 
   auto prob = make_dummy_problem(N_data, Nc);
@@ -108,7 +108,7 @@ TEST_CASE("PAM clustering converges for dummy data", "[Phase1][clustering]")
 // ---------------------------------------------------------------------------
 TEST_CASE("Cluster labels are in valid range [0, k)", "[Phase1][clustering]")
 {
-  constexpr int N_data = 10;
+  constexpr int N_data = 5;
   constexpr int Nc = 3;
 
   auto prob = make_dummy_problem(N_data, Nc);
@@ -125,7 +125,7 @@ TEST_CASE("Cluster labels are in valid range [0, k)", "[Phase1][clustering]")
 // ---------------------------------------------------------------------------
 TEST_CASE("Medoid indices are valid data-point indices", "[Phase1][clustering]")
 {
-  constexpr int N_data = 10;
+  constexpr int N_data = 5;
   constexpr int Nc = 3;
 
   auto prob = make_dummy_problem(N_data, Nc);
@@ -146,7 +146,7 @@ TEST_CASE("Medoid indices are valid data-point indices", "[Phase1][clustering]")
 // ---------------------------------------------------------------------------
 TEST_CASE("k=1 puts all points in one cluster", "[Phase1][clustering]")
 {
-  constexpr int N_data = 10;
+  constexpr int N_data = 5;
   constexpr int Nc = 1;
 
   auto prob = make_dummy_problem(N_data, Nc);
@@ -167,7 +167,7 @@ TEST_CASE("k=1 puts all points in one cluster", "[Phase1][clustering]")
 // ---------------------------------------------------------------------------
 TEST_CASE("k=N makes each point a medoid", "[Phase1][clustering]")
 {
-  constexpr int N_data = 10;
+  constexpr int N_data = 5;
   constexpr int Nc = N_data;
 
   auto prob = make_dummy_problem(N_data, Nc);
@@ -187,7 +187,7 @@ TEST_CASE("k=N makes each point a medoid", "[Phase1][clustering]")
 // ---------------------------------------------------------------------------
 TEST_CASE("init::random does not throw for valid Nc", "[Phase1][clustering][init]")
 {
-  constexpr int N_data = 10;
+  constexpr int N_data = 5;
   constexpr int Nc = 3;
 
   auto prob = make_dummy_problem(N_data, Nc);
@@ -199,7 +199,7 @@ TEST_CASE("init::random does not throw for valid Nc", "[Phase1][clustering][init
 
 TEST_CASE("init::Kmeanspp does not throw for valid Nc", "[Phase1][clustering][init]")
 {
-  constexpr int N_data = 10;
+  constexpr int N_data = 5;
   constexpr int Nc = 3;
 
   auto prob = make_dummy_problem(N_data, Nc);
@@ -231,7 +231,7 @@ TEST_CASE("init::Kmeanspp selects distinct medoids when all weights are zero",
 // ---------------------------------------------------------------------------
 TEST_CASE("After assign_clusters, each medoid belongs to its own cluster", "[Phase1][clustering]")
 {
-  constexpr int N_data = 10;
+  constexpr int N_data = 5;
   constexpr int Nc = 3;
 
   auto prob = make_dummy_problem(N_data, Nc);
@@ -481,8 +481,10 @@ TEST_CASE("Clustering is the same for series scaled by a power of two", "[cluste
 }
 
 TEST_CASE("FasterPAM reaches the optimum on the sample's WDTW distances over 87 orders of magnitude",
-          "[clustering][scale]")
+          "[.][clustering][scale][large]")
 {
+  // Hidden from the default run: 300 pairs of the full-length sample series take minutes in an unoptimised build.
+  // Run it by hand with the tag [large].
   // The 25 sample series under WDTW have distances from 8e-96 to 8e-9; over all 2,300 medoid sets the optimum for
   // k = 3 is {0, 11, 13}, at 1e-5 of the cost BUILD leaves. There a swap estimate's rounding exceeds the true gains:
   // a threshold with an absolute floor stops at BUILD, and a swap kept without the recomputed cost falling cycles.

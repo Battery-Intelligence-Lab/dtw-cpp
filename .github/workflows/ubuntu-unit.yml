@@ -76,12 +76,14 @@ jobs:
       # A UBSan report fails the test that reaches it (halt_on_error): the runtime otherwise prints and carries on. Not
       # -fno-sanitize-recover, whose abort handlers never consult the suppressions (.github/ubsan.supp). Only the
       # sanitized build reads UBSAN_OPTIONS.
+      # No test program may take more than 15 minutes here: the large cases are hidden behind the Catch2 tag [large]
+      # and are run by hand.
       - name: cmake test
         run: |
           if [ "${{ matrix.sanitizer }}" = "true" ]; then
-            ctest -j2 -C RelWithDebInfo --output-on-failure
+            ctest -j2 -C RelWithDebInfo --output-on-failure --timeout 900
           else
-            ctest -j2 -C ${{ matrix.build_type || 'Debug' }} --output-on-failure
+            ctest -j2 -C ${{ matrix.build_type || 'Debug' }} --output-on-failure --timeout 900
           fi
         working-directory: build_dir
         env:
@@ -152,7 +154,7 @@ jobs:
         working-directory: build_dir
 
       - name: cmake test
-        run: ctest -j2 -C Debug --output-on-failure
+        run: ctest -j2 -C Debug --output-on-failure --timeout 900
         working-directory: build_dir
 
       # THE F9 GATE. `cmake test` above fails any test that SKIPs unless it is MAY_SKIP

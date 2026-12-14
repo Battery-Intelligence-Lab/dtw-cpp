@@ -32,7 +32,7 @@ jobs:
 
       - name: CMake test
         run: |
-          ctest --test-dir build -j -C Release --output-on-failure
+          ctest --test-dir build -j -C Release --output-on-failure --timeout 900
 
   # X-15: the conformance reference must not depend on the floating-point model.
   # This is the only job built with DTWC_FP_MODEL=strict, so without this leg

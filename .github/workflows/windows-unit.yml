@@ -30,5 +30,5 @@ jobs:
         working-directory: build_dir
 
       - name: cmake test
-        run: ctest -j1 -C Debug --verbose --output-on-failure
+        run: ctest -j1 -C Debug --verbose --output-on-failure --timeout 900
         working-directory: build_dir

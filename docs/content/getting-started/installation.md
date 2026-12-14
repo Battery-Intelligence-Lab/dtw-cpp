@@ -67,6 +67,13 @@ cmake --build build-dev --config Debug -j
 ctest --test-dir build-dev -C Debug
 ```
 
+`ctest` runs the small tests, the ones GitHub runs on every push, where no test program may take more than 15 minutes. The large cases are hidden behind the Catch2 tag `[large]` and are run by hand, in a Release build:
+
+```bash
+./build/bin/dtwc_unit_algorithms "[large]"
+./build/bin/test_thread_scratch "[large]"
+```
+
 `DTWC_DEV_MODE=ON` compiles the library, the CLI and the MIP solvers under the warning set of `cmake/CompilerWarnings.cmake` (`-Wall -Wextra -Wshadow -Wconversion -Wdouble-promotion` and more; `/W4` on MSVC), every warning an error. It also runs clang-tidy (the checks of `.clang-tidy`) over the project's C++ sources, the tests included, except with `cl` or `clang-cl`, whose command lines it misreads (a clang build checks the same sources), and caches the compiles with ccache; each is used only where it is installed, and configure warns of one that is missing. Sign conversions and sign comparisons are not warned about: int64 indices meet `size_t` containers throughout, by design. Third-party and vendored headers are system headers, which the warnings and checks skip. The build is clean with GCC 13, Clang 21 + clang-tidy 21, and MSVC 19.50. `cppcheck` runs only when asked (`-DDTWC_ENABLE_CPPCHECK=ON`): its findings are not cleared, so with warnings as errors that build fails.
 
 To add sanitizer instrumentation in a developer build, pass `-DDTWC_DEV_MODE=ON` alongside the specific maintainer option you want, such as `-DDTWC_ENABLE_SANITIZER_ADDRESS=ON`. These options were spelled `dtwc_*` before 2.0; the old names still work for one release and warn.

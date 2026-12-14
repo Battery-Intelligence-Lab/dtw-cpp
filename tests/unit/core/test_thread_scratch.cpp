@@ -268,8 +268,10 @@ TEST_CASE("Beside a complete --dist-matrix, which no kernel adds to, the matrix 
 
 TEST_CASE("A --ram-limit that runs still runs when raised, its route never stepping back, with the unlimited run's "
           "clustering",
-          "[thread_scratch][run][ram_limit][plan]")
+          "[.][thread_scratch][run][ram_limit][plan][large]")
 {
+  // Hidden from the default run: over a hundred full runs per case, minutes in an unoptimised build. Run it by hand
+  // with the tag [large].
   // Arrow IPC files FastCLARA streams (a late long series LZ4-compressed, priced by the mean; one in a file of Float32
   // read as Float64, priced by the walk's offsets where the file is mapped; two features a time step under DDTW), and
   // 200 walks in memory as FastPAM with results written, its matrix (160,800 bytes) smaller than a thread's working

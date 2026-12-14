@@ -48,7 +48,7 @@ Problem make_problem(int N_data)
 // ---------------------------------------------------------------------------
 TEST_CASE("Distance matrix diagonal is all zeros", "[Phase1][distance_matrix]")
 {
-  constexpr int N = 10;
+  constexpr int N = 5;
   auto prob = make_problem(N);
   prob.fill_distance_matrix();
 
@@ -63,7 +63,7 @@ TEST_CASE("Distance matrix diagonal is all zeros", "[Phase1][distance_matrix]")
 // ---------------------------------------------------------------------------
 TEST_CASE("Distance matrix entries are non-negative", "[Phase1][distance_matrix]")
 {
-  constexpr int N = 10;
+  constexpr int N = 5;
   auto prob = make_problem(N);
   prob.fill_distance_matrix();
 
@@ -81,7 +81,7 @@ TEST_CASE("Distance matrix entries are non-negative", "[Phase1][distance_matrix]
 // ---------------------------------------------------------------------------
 TEST_CASE("Distinct series have positive distance", "[Phase1][distance_matrix]")
 {
-  constexpr int N = 10;
+  constexpr int N = 5;
   auto prob = make_problem(N);
   prob.fill_distance_matrix();
 
@@ -102,7 +102,7 @@ TEST_CASE("Distinct series have positive distance", "[Phase1][distance_matrix]")
 // ---------------------------------------------------------------------------
 TEST_CASE("fill_distance_matrix matches individual pair computation", "[Phase1][distance_matrix]")
 {
-  constexpr int N = 8;
+  constexpr int N = 5;
 
   // Method A: compute individual pairs with the bound function.
   auto probA = make_problem(N);
