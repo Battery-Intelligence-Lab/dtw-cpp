@@ -85,7 +85,8 @@ def summarise(
     Raises
     ------
     ValueError
-        When a feature is not finite: a series holds NaN or an infinite value.
+        When a feature is not finite: a series holds NaN or an infinite value,
+        or a feature function returned one.
 
     Returns
     -------
@@ -110,8 +111,8 @@ def summarise(
     if bad.size:
         i, j = bad[0]
         raise ValueError(
-            f"summarise: feature '{names[j]}' of series {i} is not finite; "
-            "remove NaN and infinite values from the series first."
+            f"summarise: feature '{names[j]}' of series {i} is not finite: "
+            "the series holds NaN or an infinite value, or the feature returned one."
         )
 
     if standardise:

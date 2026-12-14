@@ -149,8 +149,10 @@ def diagnose_clusters(
             f"(>{idle_medoid_fraction:.0%})"
         )
 
-    ratio = within_between_length_ratio([len(s) for s in series], labels)
-    length_dom = ratio < length_ratio_floor
+    lengths = [len(s) for s in series]
+    ratio = within_between_length_ratio(lengths, labels)
+    # One length for all: there is nothing for the labels to follow, whatever the floor.
+    length_dom = len(set(lengths)) > 1 and ratio < length_ratio_floor
     if length_dom:
         flags.append(
             f"length-dominated: within/between length-variance ratio = "

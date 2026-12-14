@@ -129,6 +129,8 @@ def test_diagnose_clusters_raises_each_flag_for_its_cause():
     active = [100.0] * 10
     halves = [0] * 4 + [1] * 4
     assert diagnose.diagnose_clusters([active] * 8, halves, [0, 4])["flags"] == []
+    # One length for all: no length flag, however high the floor.
+    assert diagnose.diagnose_clusters([active] * 8, halves, [0, 4], length_ratio_floor=2.0)["flags"] == []
 
     tiny = diagnose.diagnose_clusters([active] * 10, [0] * 9 + [1], [0, 9])
     assert _flag_names(tiny) == ["singleton"]
