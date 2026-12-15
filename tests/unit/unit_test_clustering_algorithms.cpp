@@ -22,6 +22,7 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <iterator>
 #include <random>
 #include <set>
 #include <string>
@@ -478,6 +479,108 @@ TEST_CASE("Clustering is the same for series scaled by a power of two", "[cluste
     CHECK(small.medoids == unit.medoids);
     CHECK(small.upper_bound == std::ldexp(unit.upper_bound, exponent));
   }
+}
+
+TEST_CASE("FasterPAM reaches the optimum on stored WDTW distances over 87 orders of magnitude", "[clustering][scale]")
+{
+  // The distances of the [large] case below, stored, so that every run of the tests checks the swap's threshold and its
+  // recomputed-cost test without computing the 300 full-length pairs: row i holds columns i + 1 to 24, as a GCC 13
+  // Release build computed them from the 25 sample series under WDTW. Over all 2,300 medoid sets the optimum for k = 3
+  // is {0, 11, 13}, and the next best set costs 700 times more.
+  static constexpr double upper[] = {
+    0x1.1f5b9737409dbp-119, 0x1.9e3a2e7aed26ep-159, 0x1.47980b29ae905p-163, 0x1.da8523ba7cb42p-177,
+    0x1.f3a97decc512p-119, 0x1.9e9cf929ffa12p-143, 0x1.1b1d557dc0c0ep-165, 0x1.4dcca0b51ead3p-81,
+    0x1.fb027bf9ac78cp-66, 0x1.0d17de06adbcp-105, 0x1.3cad0095b2124p-176, 0x1.17c7594e658fap-53,
+    0x1.179e1d48c5e14p-169, 0x1.81bf0f732f86ep-122, 0x1.b4467b8a060fp-96, 0x1.6083fc2ca16c4p-94,
+    0x1.086871a57f25ep-34, 0x1.daa8dac4fca8ep-61, 0x1.29ca99703857dp-43, 0x1.86463000844cep-160,
+    0x1.296833a706ee3p-122, 0x1.31f01e5338e58p-160, 0x1.f700878d37325p-140, 0x1.5f4daf8b0d162p-128,
+    0x1.036cfa886a5e3p-173, 0x1.135cb4aa6abdp-169, 0x1.6b6e1dff9eb8cp-136, 0x1.4702147f66ec4p-242,
+    0x1.43f8d9c42b116p-203, 0x1.233d421370cc7p-158, 0x1.1c7e0324782a6p-214, 0x1.bb2c505a412cp-198,
+    0x1.f598bdd97d12ap-238, 0x1.3cee97811b198p-112, 0x1.470b095c173a6p-186, 0x1.ddc7af116a103p-260,
+    0x1.f18c4d3cee4c9p-243, 0x1.19105f0acb85fp-228, 0x1.0e2e65110862ep-226, 0x1.6e9cd10de2fdep-167,
+    0x1.4c9925a532142p-193, 0x1.be985e865f80ap-176, 0x1.63916b7821ceap-170, 0x1.7142e1460ed6ap-242,
+    0x1.f53bf31d0f0e8p-168, 0x1.0e142c71b07acp-208, 0x1.17247907f190bp-233, 0x1.845ea410681e6p-204,
+    0x1.1281f0cee771ep-175, 0x1.7e313f3939d4ep-173, 0x1.80df03501f895p-197, 0x1.cace84236c94cp-198,
+    0x1.1a06c683927a6p-135, 0x1.e2422fbe9bc23p-120, 0x1.10ead45e1e856p-159, 0x1.c8dd0a500bc8ep-152,
+    0x1.e33e7e2cd16bep-108, 0x1.b90076742f39ep-224, 0x1.0005332609343p-176, 0x1.55b47ab0e0bf6p-150,
+    0x1.27a4c809a2178p-148, 0x1.e94232c80fd22p-89, 0x1.ba8be2a2c839bp-115, 0x1.15a4f491d8aa7p-97,
+    0x1.85c46b91aaaf6p-204, 0x1.0586fc18a96a9p-176, 0x1.07425a5c254fbp-203, 0x1.d4f8a7b750593p-194,
+    0x1.32a8379fa1188p-182, 0x1.ad7715790a78p-180, 0x1.decdca5482e92p-169, 0x1.8d4e293a0191fp-193,
+    0x1.5d1e3a5e8b287p-201, 0x1.3fdd7078370c7p-131, 0x1.eea18b1610745p-116, 0x1.18807554948c3p-155,
+    0x1.69501ea90b60ap-156, 0x1.0c197564e88a9p-103, 0x1.0bf20db7f556bp-219, 0x1.71a4bbd796ae7p-172,
+    0x1.a2102bead4903p-146, 0x1.51ccc87eb95d1p-144, 0x1.fabda12e0f8eap-85, 0x1.c6d85863a9a9dp-111,
+    0x1.1d5c36d18a104p-93, 0x1.bb6468e113f38p-202, 0x1.1cfdec922824dp-172, 0x1.357a3994a1b0bp-201,
+    0x1.e201228201f9ep-190, 0x1.50a36feaadf1bp-178, 0x1.1fcd7e71d8e9ap-135, 0x1.12c8b09550148p-159,
+    0x1.77bf109bbc591p-182, 0x1.bb1901abc4824p-98, 0x1.5765a85170adcp-82, 0x1.84aac5f13c49bp-122,
+    0x1.048942beacf1p-169, 0x1.6c459558d16fap-70, 0x1.5389da7c346acp-186, 0x1.9f4e8f82f6722p-139,
+    0x1.013cc428e8c6p-112, 0x1.9df14b3e92945p-111, 0x1.5f01bed6c0212p-51, 0x1.3b1ea6030e234p-77,
+    0x1.8b660eeb6e815p-60, 0x1.00756dc968d4bp-176, 0x1.6d140158a4b59p-139, 0x1.8c51a7163740cp-177,
+    0x1.4def822e33796p-156, 0x1.a9fe54c5bb792p-145, 0x1.1ae9b62a9bf77p-202, 0x1.154162a1c4782p-157,
+    0x1.02b371e388a5p-213, 0x1.90ffe63e9c574p-198, 0x1.c5dd0c0d926d7p-238, 0x1.138bc69a6c54dp-111,
+    0x1.b1cbbb19f475cp-186, 0x1.3e83a9b0758e1p-259, 0x1.6eccb62e662adp-242, 0x1.4f44df722865dp-228,
+    0x1.f71b13c8ea019p-227, 0x1.99f47408f16dep-167, 0x1.6ffa98deba707p-193, 0x1.cdb97512227a2p-176,
+    0x1.0e432bc8fd466p-169, 0x1.99e4407fe5b4fp-242, 0x1.a05b1bbe1d7e9p-167, 0x1.d69c532afb3acp-208,
+    0x1.df2850d65a144p-233, 0x1.ab54336b94ddp-182, 0x1.79fa0f6ad67e3p-165, 0x1.24e033d622817p-149,
+    0x1.4b7c4d9afff2cp-189, 0x1.c94a0026d0524p-136, 0x1.3cd437d69c44ap-137, 0x1.c9760f52972cdp-254,
+    0x1.b4d33848367ebp-206, 0x1.ea61a50146219p-180, 0x1.8f31cb6ad40b9p-178, 0x1.2b6be62ece8aap-118,
+    0x1.0cc238dc6a3b6p-144, 0x1.513a1f7ac36ebp-127, 0x1.1540c0c03f6dcp-193, 0x1.5044c220e69e9p-206,
+    0x1.8ed8b5c80fc3cp-191, 0x1.4a0914e86adafp-220, 0x1.8c01bda33d5eap-212, 0x1.dca3e41d9d5b5p-122,
+    0x1.2756e805798d4p-104, 0x1.4e46272c7e9b5p-144, 0x1.384161fea478p-158, 0x1.34042f25d31ffp-93,
+    0x1.918bfe333b472p-209, 0x1.b881145806695p-161, 0x1.c3c8e7e4d991bp-135, 0x1.6d8080e839533p-133,
+    0x1.eb7ac1565f19bp-74, 0x1.908e3b37ceb6cp-100, 0x1.04f7c60f1bb6dp-82, 0x1.b510d4859e4d2p-199,
+    0x1.31c6e612b754dp-161, 0x1.baf0f01d6c03dp-199, 0x1.d256746b2f551p-179, 0x1.79b40ceff7598p-167,
+    0x1.3583356350a9bp-276, 0x1.4fa7f0632569p-248, 0x1.7028374876ce5p-74, 0x1.571c6b80be27p-264,
+    0x1.60e079b48b927p-248, 0x1.69783462a888fp-208, 0x1.78c6d615c326bp-259, 0x1.610586f9bc98fp-262,
+    0x1.4442c9943f5b1p-245, 0x1.230d9993477acp-271, 0x1.6d337fdf59687p-254, 0x1.11b248a1fff89p-132,
+    0x1.9f3a04e70ba6ep-206, 0x1.3a1b5e3239f5fp-129, 0x1.a3c9559a1f4a8p-171, 0x1.438195ebc80dap-195,
+    0x1.440578a132f81p-233, 0x1.1d3f35bb9e91fp-58, 0x1.d2b29d3067339p-301, 0x1.116867f5cf1bdp-232,
+    0x1.1814a1313d7e8p-192, 0x1.5643b07f0111dp-243, 0x1.3ef27221cfb7bp-246, 0x1.b427472431a6dp-282,
+    0x1.a06143d2c841ap-301, 0x1.eb3890d73e445p-291, 0x1.5d494444ff6dbp-116, 0x1.7f495e5ab1ffap-190,
+    0x1.0821de1a13236p-113, 0x1.e72dd5375c548p-155, 0x1.f55a76f318786p-180, 0x1.42d9d90088aecp-98,
+    0x1.18c2c526f84aap-220, 0x1.fa435e3256c93p-260, 0x1.3d00e98f380c1p-232, 0x1.0b7c22241446ep-262,
+    0x1.6e7d67fe28d35p-261, 0x1.09e2d13419d21p-201, 0x1.dd50b028c1f29p-228, 0x1.2b751cd2752b8p-210,
+    0x1.8b552171af19cp-156, 0x1.b1d0b156ec082p-230, 0x1.2af3eb953cd43p-153, 0x1.13b3aea194381p-194,
+    0x1.1bb92dd4f91b9p-219, 0x1.34937f6163f3p-46, 0x1.3466374ee00bp-162, 0x1.a9695b9a704f3p-115,
+    0x1.e12e4e4bc8f18p-89, 0x1.84ccbeab3815ap-87, 0x1.239f9341daf22p-27, 0x1.05c20cdc13863p-53,
+    0x1.487161a17fb17p-36, 0x1.ae71e23bce5e5p-153, 0x1.4804db1344026p-115, 0x1.516d8fcb899e7p-153,
+    0x1.15634c81fc2a9p-132, 0x1.837681ac23e6ap-121, 0x1.27c4d0e471dccp-220, 0x1.2efcbfa3851a3p-180,
+    0x1.083914a65e83cp-231, 0x1.f1a51c54d0f5dp-235, 0x1.9ae64e2fef5bep-298, 0x1.275545a8843dap-303,
+    0x1.affb0397fbc0fp-307, 0x1.a2717b7abc5fep-105, 0x1.6746f2beb795fp-178, 0x1.d70ef9970449fp-102,
+    0x1.6c0b2b3f8b423p-143, 0x1.0f2db6e1cc7f8p-167, 0x1.b667c740d7881p-260, 0x1.173e3b01958dbp-262,
+    0x1.818767510bf21p-261, 0x1.17850549ebabep-201, 0x1.f5c9a4266863fp-228, 0x1.3acf9ca409fe6p-210,
+    0x1.1b5a90275fce3p-220, 0x1.1cb4fd72c00d8p-259, 0x1.75b5c3d5129cdp-218, 0x1.97165f8291cbcp-258,
+    0x1.0bba8f8a1a49fp-259, 0x1.d7d168f631648p-223, 0x1.7c8c1ee206396p-221, 0x1.1e541938358f1p-161,
+    0x1.01046107244b3p-187, 0x1.427e849a1cbf3p-170, 0x1.942c20956f59dp-173, 0x1.65052b865b7c9p-240,
+    0x1.26a44d4a1d22dp-170, 0x1.6b5175e54b74dp-211, 0x1.89d9ceb53ec21p-236, 0x1.7847937b7ad7cp-266,
+    0x1.5d476e74b7a22p-212, 0x1.3a149167b3d17p-238, 0x1.8a184233e403cp-221, 0x1.a148321983594p-147,
+    0x1.efeb4e692ec32p-221, 0x1.736d572139985p-144, 0x1.9ada96c3b6d77p-185, 0x1.a6dd584f1bacbp-210,
+    0x1.45b6790cf3cf1p-215, 0x1.24ae9c6531c89p-241, 0x1.6f3f122c9124fp-224, 0x1.b601eb0314d08p-145,
+    0x1.d13da72f290a2p-219, 0x1.3b473738a1836p-142, 0x1.4c03b53b5dca9p-183, 0x1.4e9dff427d7d5p-208,
+    0x1.04f080c2fdb86p-284, 0x1.1900730122bd5p-316, 0x1.5af6426ded127p-85, 0x1.54eff1e733bbp-159,
+    0x1.f77487a890b5dp-83, 0x1.f2114b9a4923fp-124, 0x1.0046d7b96b64fp-148, 0x1.25e28e31067c6p-293,
+    0x1.2b18596636967p-111, 0x1.34ad4f3ea0394p-185, 0x1.d71a1c9c1f03fp-109, 0x1.bf0faa14d0474p-150,
+    0x1.cc11a9de972d2p-175, 0x1.72ca10ed18a78p-94, 0x1.a837b96a1c2ep-168, 0x1.25e6b0d6c6f1ap-91,
+    0x1.187a27a36ded2p-132, 0x1.20a33829e3953p-157, 0x1.8824d40a7a392p-173, 0x1.cbc22d51f0d6fp-202,
+    0x1.2d0e4a8f9ce94p-190, 0x1.b381ce68836e6p-179, 0x1.b85fc56ddf2b4p-171, 0x1.181d7aa53ca6dp-211,
+    0x1.69b5ecc789f03p-236, 0x1.db57a49ddff46p-188, 0x1.4533dc593d468p-176, 0x1.4ae2207c5bd7cp-217
+  };
+  constexpr std::size_t n = 25;
+  REQUIRE(std::size(upper) == n * (n - 1) / 2);
+  std::vector<double> matrix(n * n, 0.0);
+  std::size_t next = 0;
+  for (std::size_t i = 0; i < n; ++i)
+    for (std::size_t j = i + 1; j < n; ++j) matrix[i * n + j] = matrix[j * n + i] = upper[next++];
+  std::vector<std::string> names(n);
+  for (std::size_t i = 0; i < n; ++i) names[i] = "s" + std::to_string(i);
+  Problem prob{ "stored_wdtw" };
+  prob.set_data(Data(std::vector<std::vector<data_t>>(n, std::vector<data_t>{ 0.0 }), std::move(names))); // not read
+  prob.set_distance_matrix(matrix.data(), n, true);
+  REQUIRE(prob.is_distance_matrix_filled());
+  const auto result = fast_pam(prob, 3);
+  auto medoids = result.medoid_indices;
+  std::sort(medoids.begin(), medoids.end());
+  CHECK(result.converged);
+  CHECK(medoids == std::vector<index_t>{ 0, 11, 13 });
 }
 
 TEST_CASE("FasterPAM reaches the optimum on the sample's WDTW distances over 87 orders of magnitude",
