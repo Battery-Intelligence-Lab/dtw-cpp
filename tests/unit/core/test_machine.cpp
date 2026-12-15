@@ -63,7 +63,9 @@ TEST_CASE("machine_facts says every fact, and unknown where it cannot", "[machin
 #ifdef DTWC_HAS_MMAP
   CHECK(dtwc::core::total_memory() > 0);
   CHECK(dtwc::core::total_memory() >= dtwc::core::available_memory());
-  CHECK(facts.ram_total == dtwc::core::total_memory());
+  // A second reading of the total: macOS's is a sum of live page counts, which moves by a few pages between calls.
+  const std::size_t total = dtwc::core::total_memory();
+  CHECK((facts.ram_total > total ? facts.ram_total - total : total - facts.ram_total) <= total / 1000);
 #else
   CHECK(dtwc::core::total_memory() == 0);
   CHECK(dtwc::core::available_memory() == 0);
