@@ -26,7 +26,7 @@ jobs:
         working-directory: build_dir
 
       - name: cmake build
-        run: cmake --build . --parallel 2
+        run: cmake --build . --parallel $env:NUMBER_OF_PROCESSORS
         working-directory: build_dir
 
       - name: cmake test
