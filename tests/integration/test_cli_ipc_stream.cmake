@@ -10,9 +10,10 @@
 # Each run has four OpenMP threads, so that a price which counts the decoding threads is the same on every machine.
 # A --ram-limit of 300,000 bytes holds the stream of a compressed file (each decoding thread's codec scratch, about
 # 135,000 bytes for LZ4 and 100,000 for ZSTD, the largest need) and not its series in RAM (four threads decoding: from
-# 440,000 bytes); 40,000 holds the stream of the uncompressed file read without llfio (about 25,000) and not its
-# series (about 55,000). Mapped with llfio, that file's values are the page cache's: it is read into RAM, within
-# 300,000 bytes (about 45,000).
+# 440,000 bytes). 48,000 holds the stream of the uncompressed file read without llfio and not its series: a thread's
+# scratch grows with the kernels' lanes, so the stream runs from 41,892 bytes with 16 lanes of doubles (GCC, Clang)
+# and from 33,444 with 8 (MSVC), and the series are held from 62,448 and from 54,000. Mapped with llfio, that file's
+# values are the page cache's: it is read into RAM, within 300,000 bytes (40,000 at most).
 # A run that reads the series into RAM names how it holds them (-v's "Data loaded" line and the run report's read row,
 # in the same words): mapped (llfio), read into memory (a build without llfio), decoded (a record batch that cannot be
 # viewed: lz4, zstd), or a copy in the other precision than the file's; its CSV twin names nothing.
@@ -130,7 +131,7 @@ foreach(config IN ITEMS plain:clara_256.arrow:float64 lz4:clara_256_lz4.arrow:fl
         set(storage "a copy as ${dtype}")
     endif()
     if(id STREQUAL "plain" AND NOT HAS_MMAP)
-        set(limit 40000)
+        set(limit 48000)
     else()
         set(limit 300000)
     endif()
