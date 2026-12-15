@@ -166,6 +166,50 @@ dtwc::Config clara_on(const char *file)
   return config;
 }
 
+/// `config` run by `run` at every limit tried: the least that runs (bisected), the least in RAM, the least on each
+/// count of threads, and 12 from the least to three times the least in RAM. A limit that runs still runs when raised,
+/// the route never steps back, and every run's clustering is the unlimited run's.
+void check_raised_limits(const char *name, const dtwc::Config &config, const Runner &run)
+{
+  constexpr std::size_t top = std::size_t{ 1 } << 30;
+  std::map<std::size_t, Attempt> tried;
+  const auto at = [&](std::size_t limit) -> const Attempt & {
+    auto it = tried.find(limit);
+    if (it == tried.end()) it = tried.emplace(limit, attempt(config, limit, run)).first;
+    return it->second;
+  };
+  const Attempt unlimited = attempt(config, 0, run);
+  INFO(name << ", unlimited:\n" << unlimited.text << unlimited.refusal);
+  REQUIRE(unlimited.ran);
+  REQUIRE(at(top).rank == 3);
+  REQUIRE_FALSE(at(1).ran);
+  const std::size_t lowest = least(1, top, [&](std::size_t limit) { return at(limit).ran; });
+  const std::size_t in_ram = least(lowest - 1, top, [&](std::size_t limit) { return at(limit).rank == 3; });
+  for (int threads = 2; threads <= 4; ++threads)
+    (void)least(lowest - 1, in_ram, [&](std::size_t limit) { return at(limit).ran && at(limit).threads >= threads; });
+  for (int i = 0; i < 12; ++i)
+    (void)at(static_cast<std::size_t>(double(lowest) * std::pow(3.0 * double(in_ram) / double(lowest), i / 11.0)));
+  bool ran = false;
+  int rank = -1, threads = 0;
+  for (const auto &[limit, a] : tried) {
+    INFO(name << " at --ram-limit " << limit << ":\n" << a.text << a.refusal);
+    CHECK((a.ran || !ran)); // a limit that runs still runs when raised
+    REQUIRE(a.rank >= 0);
+    CHECK(a.rank >= rank); // the route never steps back
+    CHECK(a.threads >= threads);
+    rank = a.rank;
+    threads = a.threads;
+    ran = ran || a.ran;
+    if (!a.ran) continue;
+    CHECK(a.labels == unlimited.labels);
+    CHECK(a.medoids == unlimited.medoids);
+    CHECK(a.cost == unlimited.cost);
+  }
+  INFO(name << ": " << tried.size() << " limits tried, the least that runs " << lowest << ", in RAM from "
+            << in_ram);
+  CHECK(tried.size() >= 12);
+}
+
 } // namespace
 
 TEST_CASE("dtwc::run gives every thread's scratch back as it starts and when it returns or throws; a Tier-2 k-sweep "
@@ -267,6 +311,16 @@ TEST_CASE("Beside a complete --dist-matrix, which no kernel adds to, the matrix 
 }
 
 TEST_CASE("A --ram-limit that runs still runs when raised, its route never stepping back, with the unlimited run's "
+          "clustering: one streamed file",
+          "[thread_scratch][run][ram_limit][plan]")
+{
+  // One file of the [large] case below, in every run of the tests: a late long series in a file of Float32 read as
+  // Float64, a copy, which FastCLARA streams.
+  check_raised_limits("clara_late_wide.arrow", clara_on("clara_late_wide.arrow"),
+                      [](const dtwc::Config &config) { return dtwc::run(config); });
+}
+
+TEST_CASE("A --ram-limit that runs still runs when raised, its route never stepping back, with the unlimited run's "
           "clustering",
           "[.][thread_scratch][run][ram_limit][plan][large]")
 {
@@ -276,9 +330,7 @@ TEST_CASE("A --ram-limit that runs still runs when raised, its route never stepp
   // read as Float64, priced by the walk's offsets where the file is mapped; two features a time step under DDTW), and
   // 200 walks in memory as FastPAM with results written, its matrix (160,800 bytes) smaller than a thread's working
   // set (600 time steps under a band of 10: the lanes' rows, about 158,000 bytes), so that a matrix put in RAM beside a
-  // fitted team, not the requested one, would step back to mapped where the next thread fits. For each, every limit
-  // tried: the least that runs (bisected), the least in RAM, the least on each count of threads, and 12 from the least
-  // to three times the least in RAM.
+  // fitted team, not the requested one, would step back to mapped where the next thread fits.
   const dtwc::test_support::ScratchDirectory scratch{ "scratch_monotone" };
   int outputs = 0;
   const Runner file = [](const dtwc::Config &config) { return dtwc::run(config); };
@@ -303,45 +355,7 @@ TEST_CASE("A --ram-limit that runs still runs when raised, its route never stepp
                          { "clara_late_wide.arrow", clara_on("clara_late_wide.arrow"), file },
                          { "clara_256_ndim2.arrow, DDTW", ddtw, file },
                          { "200 walks in memory, FastPAM, results written", pam, walks_pam } };
-  constexpr std::size_t top = std::size_t{ 1 } << 30;
-  for (const Case &c : cases) {
-    std::map<std::size_t, Attempt> tried;
-    const auto at = [&](std::size_t limit) -> const Attempt & {
-      auto it = tried.find(limit);
-      if (it == tried.end()) it = tried.emplace(limit, attempt(c.config, limit, c.run)).first;
-      return it->second;
-    };
-    const Attempt unlimited = attempt(c.config, 0, c.run);
-    INFO(c.name << ", unlimited:\n" << unlimited.text << unlimited.refusal);
-    REQUIRE(unlimited.ran);
-    REQUIRE(at(top).rank == 3);
-    REQUIRE_FALSE(at(1).ran);
-    const std::size_t lowest = least(1, top, [&](std::size_t limit) { return at(limit).ran; });
-    const std::size_t in_ram = least(lowest - 1, top, [&](std::size_t limit) { return at(limit).rank == 3; });
-    for (int threads = 2; threads <= 4; ++threads)
-      (void)least(lowest - 1, in_ram, [&](std::size_t limit) { return at(limit).ran && at(limit).threads >= threads; });
-    for (int i = 0; i < 12; ++i)
-      (void)at(static_cast<std::size_t>(double(lowest) * std::pow(3.0 * double(in_ram) / double(lowest), i / 11.0)));
-    bool ran = false;
-    int rank = -1, threads = 0;
-    for (const auto &[limit, a] : tried) {
-      INFO(c.name << " at --ram-limit " << limit << ":\n" << a.text << a.refusal);
-      CHECK((a.ran || !ran)); // a limit that runs still runs when raised
-      REQUIRE(a.rank >= 0);
-      CHECK(a.rank >= rank); // the route never steps back
-      CHECK(a.threads >= threads);
-      rank = a.rank;
-      threads = a.threads;
-      ran = ran || a.ran;
-      if (!a.ran) continue;
-      CHECK(a.labels == unlimited.labels);
-      CHECK(a.medoids == unlimited.medoids);
-      CHECK(a.cost == unlimited.cost);
-    }
-    INFO(c.name << ": " << tried.size() << " limits tried, the least that runs " << lowest << ", in RAM from "
-                << in_ram);
-    CHECK(tried.size() >= 12);
-  }
+  for (const Case &c : cases) check_raised_limits(c.name, c.config, c.run);
 }
 
 TEST_CASE("The clustering depends on neither the limit nor the threads: a stream at one data cap on the caller's 1 "
