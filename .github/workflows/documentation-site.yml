@@ -165,7 +165,7 @@ jobs:
         if: steps.site_cfg.outputs.has_hugo == 'true'
         run: |
           taskset -c 0 ctest -C RelWithDebInfo --output-on-failure --timeout 900 -E '^test_cli_single_thread$'
-          ctest -C RelWithDebInfo --output-on-failure --timeout 900 -R '^test_cli_single_thread$'
+          ctest -C RelWithDebInfo --output-on-failure --timeout 900 --no-tests=error -R '^test_cli_single_thread$'
         working-directory: build_dir
         env:
           OMP_NUM_THREADS: 2
