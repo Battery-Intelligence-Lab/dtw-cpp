@@ -124,15 +124,16 @@ jobs:
       # and that break will land on an unrelated PR. If that becomes noisy, pin here to
       # the then-current libarrow-dev/libparquet-dev version and accept owning the bump.
       #
-      # The repository bootstrap establishes package-signing trust, so its current bytes
-      # are SHA-256 pinned even though packages from that signed repository intentionally
-      # float. Update the hash only after reviewing a replacement bootstrap package.
+      # The repository bootstrap establishes package-signing trust, so its bytes are SHA-256
+      # pinned even though packages from that signed repository intentionally float. It is taken
+      # by version: the file called "latest" is a new one with each Arrow release, which fails the
+      # check. Change the version and the hash only after reviewing the new package.
       - name: install Arrow + Parquet
         run: |
           set -euo pipefail
           sudo apt install -y -V ca-certificates lsb-release wget
-          bootstrap=apache-arrow-apt-source-latest-noble.deb
-          wget "https://packages.apache.org/artifactory/arrow/ubuntu/${bootstrap}"
+          bootstrap=apache-arrow-apt-source_26.0.1-1_all.deb
+          wget "https://packages.apache.org/artifactory/arrow/ubuntu/pool/noble/main/a/apache-arrow-apt-source/${bootstrap}"
           echo "72dc6adc218237e61b49cd73056ede68860fe525e1ed766a237d6a3e16933a80  ${bootstrap}" \
             | sha256sum --check -
           sudo apt install -y -V "./${bootstrap}"
