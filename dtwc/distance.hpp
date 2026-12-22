@@ -175,14 +175,16 @@ core::series_value_t<X> missing(const X &x, const Y &y, int band = settings::DEF
   return dtwMissing_banded(x, y, band, static_cast<T>(-1), metric);
 }
 
-/// @brief Compute checked DTW-AROW distance (diagonal-only alignment across NaN values; Yurtman et al. 2023).
+/// @brief Compute checked DTW-AROW distance (steps at a NaN value are diagonal, the sum scaled up for the missing
+/// samples; Yurtman et al. 2023, warping_missing_arow.hpp).
 /// @tparam X First series type (core::SeriesPair).
 /// @tparam Y Second series type matching @p X (core::SeriesPair).
 /// @param x First time series (NaN marks missing samples).
 /// @param y Second time series (NaN marks missing samples).
 /// @param band Sakoe-Chiba half-width (-1 = unconstrained).
 /// @param metric Pointwise distance metric (default: L1).
-/// @return DTW-AROW distance, or `numeric_limits<T>::max()` for an infeasible band.
+/// @return DTW-AROW distance, or `numeric_limits<T>::max()` where no path exists: an infeasible band, or gaps that
+/// leave series of different lengths none.
 /// @throws InvalidInput on invalid band/metric, empty series, or +/-inf values.
 template <typename X, typename Y>
   requires core::SeriesPair<X, Y>

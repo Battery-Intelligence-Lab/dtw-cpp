@@ -1,6 +1,6 @@
 /**
  * @file unit_test_arow_dtw.cpp
- * @brief Unit tests for DTW-AROW (diagonal-only alignment for missing values).
+ * @brief Unit tests for DTW-AROW (steps at a missing value are diagonal, the sum scaled for the missing samples).
  *
  * Reference: Yurtman, A., Soenen, J., Meert, W. & Blockeel, H. (2023).
  *            "Estimating DTW Distance Between Time Series with Missing Data."
@@ -16,7 +16,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <cmath>
 #include <limits>
 #include <utility>
 #include <vector>
@@ -26,18 +28,59 @@ using namespace dtwc;
 
 static constexpr double NaN = std::numeric_limits<double>::quiet_NaN();
 
+/// The path sums of the masked pairs are exact, their scaling is not: compilers may order path * (n / m) either way.
+static bool same_scaled(double got, double want)
+{
+  if (std::isinf(want)) return got == std::numeric_limits<double>::max();
+  return std::abs(got - want) <= 1e-15 * want;
+}
+
 TEST_CASE("dtwAROW_banded, band -1: hand-computed, nonzero with NaN", "[arow_dtw]")
 {
-  // x = {1, 2}, y = {NaN, 5}
-  // C(0,0): y[0]=NaN -> 0
-  // C(1,0): y[0]=NaN -> C(0,0)=0 (boundary: propagate)
-  // C(0,1): y[1]=5, x[0]=1 -> C(0,0)+|1-5|=4
-  // C(1,1): both present: min(C(0,0),C(0,1),C(1,0))+|2-5|=min(0,4,0)+3=3
-  // Result = 3
+  // Every step from y[0] = NaN is diagonal: the path is (0,0), (1,1), its sum 0 + |2-5| = 3.
+  // Three of the four samples are observed: 3 * 4/3 = 4.
   std::vector<double> x{ 1, 2 };
   std::vector<double> y{ NaN, 5 };
 
-  REQUIRE_THAT(dtwAROW_banded(x, y), WithinAbs(3.0, 1e-12));
+  REQUIRE_THAT(dtwAROW_banded(x, y), WithinAbs(4.0, 1e-12));
+}
+
+TEST_CASE("dtwAROW_banded: a gap at an end is not stretched, whichever end it is", "[arow_dtw]")
+{
+  // The NaN takes one 100; the 0 meets the other two and the last 0: 200, times 6/5.
+  const std::vector<double> x{ NaN, 0 }, y{ 100, 100, 100, 0 };
+  const std::vector<double> x_reversed{ 0, NaN }, y_reversed{ 0, 100, 100, 100 };
+  REQUIRE_THAT(dtwAROW_banded(x, y), WithinAbs(240.0, 1e-12));
+  REQUIRE_THAT(dtwAROW_banded(x_reversed, y_reversed), WithinAbs(240.0, 1e-12));
+}
+
+TEST_CASE("dtwAROW_banded on float32: the float64 distance rounded, and an overflow is not 'no path'", "[arow_dtw]")
+{
+  namespace ts = dtwc::test_support;
+  ts::for_each_masked_pair([](const std::vector<double>& x, const std::vector<double>& y) {
+    const std::vector<float> xf(x.begin(), x.end()), yf(y.begin(), y.end());
+    const double want = ts::missing_dtw_oracle(ts::MissingRule::AROW, x, y, true);
+    const float got = dtwAROW_banded(xf, yf, -1, core::MetricType::SquaredL2);
+    CAPTURE(x, y);
+    if (std::isinf(want)) CHECK(got == std::numeric_limits<float>::max());
+    else CHECK_THAT(got, Catch::Matchers::WithinRel(static_cast<float>(want), 1e-6f));
+  });
+
+  // (1e20)^2 exceeds the largest float; the pair has a path, so the sum is infinite, not max().
+  const std::vector<float> big{ 1e20f, 1e20f }, zero{ 0.0f, 0.0f };
+  CHECK(std::isinf(dtwAROW_banded(big, zero, -1, core::MetricType::SquaredL2)));
+}
+
+TEST_CASE("AROW: series of different lengths may have no path; a collection refuses the pair", "[arow_dtw]")
+{
+  const std::vector<double> x{ 1, NaN }, y{ NaN, 2, NaN }; // no two observed neighbours to step between
+  CHECK(dtwAROW_banded(x, y) == std::numeric_limits<double>::max());
+
+  dtwc::Problem prob;
+  prob.set_data(dtwc::Data(std::vector<std::vector<double>>{ x, y }, { "x", "y" }));
+  prob.set_missing_strategy(dtwc::core::MissingStrategy::AROW);
+  CHECK_THROWS_WITH(prob.fill_distance_matrix(),
+                    Catch::Matchers::ContainsSubstring("no warping path fits a pair of series of 2 and 3 steps"));
 }
 
 TEST_CASE("dtwAROW_banded, band -1: empty vectors return maxValue", "[arow_dtw][edge]")
@@ -66,57 +109,23 @@ TEST_CASE("dtwAROW_banded, band -1: single-element series", "[arow_dtw][edge]")
   REQUIRE_THAT(dtwAROW_banded(x, y_nan), WithinAbs(0.0, 1e-15));
 }
 
-TEST_CASE("MV AROW: per-channel skip when one channel is NaN", "[arow_dtw][mv]")
+TEST_CASE("MV AROW: a step with a NaN in any channel is missing", "[arow_dtw][mv]")
 {
-  // x and y match on channel 1; channel 0 of x has a NaN at step 2.
-  // Per-channel-skip: the NaN channel contributes 0, channel 1 pair is
-  // comparable so AROW is NOT triggered at that step. Distance should
-  // equal Standard DTW distance computed on channel 1 only (which is 0,
-  // since channel 1 matches between x and y).
-  dtwc::Data data;
-  data.ndim = 2;
-  data.p_vec = {
-    //  t0    t1    t2       t3
-    // ch0 ch1 ch0 ch1 ch0 ch1 ch0 ch1
-    {  1,  5,  2,  6, NaN, 7,   4,  8 },   // x
-    {  1,  5,  2,  6,  3,  7,   4,  8 },   // y
-  };
-  data.p_names = { "a", "b" };
-  dtwc::Problem prob;
-  prob.set_data(std::move(data));
-  prob.set_missing_strategy(dtwc::core::MissingStrategy::AROW);
-  prob.fill_distance_matrix();
-  // Sum of per-channel L1 = 0 at every step (channel 1 matches everywhere;
-  // channel 0 matches except at step 2 where one side is NaN, per-channel
-  // skip -> 0). Final distance = 0.
-  REQUIRE_THAT(prob.dist_by_ind(0, 1), WithinAbs(0.0, 1e-10));
-}
-
-TEST_CASE("MV AROW: all channels NaN at a step triggers diagonal carry", "[arow_dtw][mv]")
-{
-  // At step 2, BOTH channels of x are NaN. Per-channel-skip on the pair
-  // yields 0 comparable channels -> cost returns NaN -> AROWCell triggers
-  // diagonal carry. Distance should therefore NOT accumulate |x-y| at step
-  // 2, but propagate from step 1.
-  const double nan = NaN;
-  dtwc::Data data;
-  data.ndim = 2;
-  data.p_vec = {
-    //  t0    t1      t2       t3
-    { 1, 5,  2, 6, nan, nan, 100, 800 },  // x — step 2 fully missing, step 3 very different
-    { 1, 5,  2, 6,  3,   7,    3,   7 },  // y — step 2 present, step 3 matches step 2
-  };
-  data.p_names = { "a", "b" };
-  dtwc::Problem prob;
-  prob.set_data(std::move(data));
-  prob.set_missing_strategy(dtwc::core::MissingStrategy::AROW);
-  prob.fill_distance_matrix();
-  const double d_with_missing = prob.dist_by_ind(0, 1);
-  REQUIRE(d_with_missing >= 0.0);
-  REQUIRE(d_with_missing < std::numeric_limits<double>::max() / 2.0);
-  // Sanity: identical series yields 0; this series has a drastic mismatch at
-  // step 3 even after AROW skips step 2, so the distance must be strictly > 0.
-  REQUIRE(d_with_missing > 0.0);
+  // Two channels, three steps; x misses channel 0 at step 1. Its observed channel 1 (9 against 0)
+  // does not count either: the diagonal costs 0 there and the last step |3-1| + |0-0| = 2 (squared
+  // 4, Euclidean 2). Five of the six samples are observed: times 6/5.
+  const std::vector<double> x{ 0, 0, NaN, 9, 3, 0 }, y{ 0, 0, 0, 0, 1, 0 };
+  using dtwc::core::MetricType;
+  for (const auto [metric, want] : { std::pair{ MetricType::L1, 2.4 }, { MetricType::SquaredL2, 4.8 },
+                                     { MetricType::L2, 2.4 } }) {
+    dtwc::Problem prob;
+    prob.set_data(dtwc::Data(std::vector<std::vector<double>>{ x, y }, { "x", "y" }, 2));
+    prob.set_missing_strategy(dtwc::core::MissingStrategy::AROW);
+    prob.set_metric(metric);
+    prob.fill_distance_matrix();
+    CHECK_THAT(prob.dist_by_ind(0, 1), WithinAbs(want, 1e-12));
+    CHECK_THAT(dtwAROW_banded_mv(x.data(), 3, y.data(), 3, 2, -1, metric), WithinAbs(want, 1e-12));
+  }
 }
 
 TEST_CASE("Problem::set_missing_strategy(AROW) selects the AROW kernel for the fill",
@@ -153,17 +162,14 @@ TEST_CASE("DTW-AROW kernels equal the recurrence for every NaN pattern, in both 
       const auto want = [&](int band) {
         return ts::missing_dtw_oracle(ts::MissingRule::AROW, x, y, squared, band);
       };
-      // AROW admits fewer paths than ZeroCost, so it is never below it.
+      // AROW admits fewer paths than ZeroCost and scales the sum up, so it is never below it.
       const double zero_cost = ts::missing_dtw_oracle(ts::MissingRule::ZeroCost, x, y, squared);
       for (const bool swapped : { false, true }) {
         const auto& a = swapped ? y : x;
         const auto& b = swapped ? x : y;
-        const double arow = dtwAROW_banded(a, b, -1, metric);
-        CHECK(arow == want(-1));
-        CHECK(arow >= zero_cost);
-        // The masked pairs' best paths stay within one step of the diagonal: only band 0 binds.
-        for (const int band : { -1, 0, 2, 100 })
-          CHECK(ts::same_distance(dtwAROW_banded(a, b, band, metric), want(band)));
+        CHECK(dtwAROW_banded(a, b, -1, metric) >= zero_cost);
+        for (const int band : { -1, 0, 2, 8, 53, 100 }) // 8 and 53 bind on the two long pairs
+          CHECK(same_scaled(dtwAROW_banded(a, b, band, metric), want(band)));
       }
     }
   });

@@ -79,30 +79,29 @@ def _dtw_oracle(x, y, band, nan_costs_zero=False):
 
 
 def _arow_oracle(x, y, band):
-    """DTW-AROW (Yurtman et al. 2023): a pair holding a NaN costs nothing and is
-    reached only diagonally; a first-row or first-column cell carries its one
-    predecessor."""
+    """DTW-AROW (Yurtman et al. 2023): a step that starts or ends at a missing sample is
+    diagonal, and the path sum is scaled by all over observed samples."""
     n, m = len(x), len(y)
-    if band >= 0 and abs(n - m) > band:
-        return np.finfo(np.float64).max
+    x_gap, y_gap = np.isnan(x), np.isnan(y)
     cost = [[math.inf] * m for _ in range(n)]
     for i in range(n):
         for j in range(m):
             if band >= 0 and abs(i - j) > band:
                 continue
-            local = abs(float(x[i]) - float(y[j]))
-            missing = math.isnan(local)
-            if i == 0 and j == 0:
-                cost[i][j] = 0.0 if missing else local
-            elif i == 0 or j == 0:
-                before = cost[i][j - 1] if i == 0 else cost[i - 1][j]
-                cost[i][j] = before if missing else before + local
-            elif missing:
-                cost[i][j] = cost[i - 1][j - 1]
-            else:
-                best = min(cost[i - 1][j - 1], cost[i - 1][j], cost[i][j - 1])
-                cost[i][j] = best + local
-    return cost[n - 1][m - 1]
+            missing = x_gap[i] or y_gap[j]
+            before = [0.0] if i == j == 0 else []
+            if i and j:
+                before.append(cost[i - 1][j - 1])
+            if i and not (missing or x_gap[i - 1]):
+                before.append(cost[i - 1][j])
+            if j and not (missing or y_gap[j - 1]):
+                before.append(cost[i][j - 1])
+            local = 0.0 if missing else abs(float(x[i]) - float(y[j]))
+            cost[i][j] = min(before, default=math.inf) + local
+    if math.isinf(cost[n - 1][m - 1]):
+        return np.finfo(np.float64).max  # no warping path
+    observed = n + m - int(x_gap.sum()) - int(y_gap.sum())
+    return cost[n - 1][m - 1] * ((n + m) / observed) if observed else 0.0
 
 
 @pytest.mark.parametrize("name", sorted(ENTRY_POINTS))
@@ -136,11 +135,11 @@ def test_missing_data_distances_read_nan_as_missing(name):
         target = x if trial % 2 == 0 else y
         target[int(rng.integers(0, target.size))] = math.nan
         got = call(x, y, band)
-        if "arow" in name:
-            want = _arow_oracle(x, y, band)
+        if "arow" in name:  # its scaling rounds as the compiler orders it
+            assert got == pytest.approx(_arow_oracle(x, y, band), rel=1e-15), (x, y, band)
         else:
             want = _dtw_oracle(x, y, band, nan_costs_zero=True)
-        assert got.hex() == want.hex(), (x, y, band)
+            assert got.hex() == want.hex(), (x, y, band)
 
 
 @pytest.mark.parametrize(

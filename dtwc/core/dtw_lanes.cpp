@@ -17,7 +17,7 @@
 #include "../base/missing_utils.hpp" // interpolate_linear_into, interpolate_bufs, is_missing
 #include "../warping_ddtw.hpp"       // derivative_transform_inplace, derivative_bufs
 #include "../warping_wdtw.hpp"       // wdtwBanded, cached_wdtw_weights
-#include "dtw_kernel.hpp"            // dtw_kernel_lanes_packed, PackedLanesPanel, dtw_lanes, LanesCell, ADTWCell, AROWCell, WDTWCell
+#include "dtw_kernel.hpp"            // dtw_kernel_lanes_packed, PackedLanesPanel, dtw_lanes, LanesCell, ADTWCell, WDTWCell
 #include "dtw_options.hpp"           // DTWVariant, MissingStrategy, MetricType
 #include "public_distance.hpp"       // normalize_public_distance
 #include "thread_scratch.hpp"        // lanes_scratch, held_bytes
@@ -87,8 +87,9 @@ bool supports_lanes(const DistanceConfig &c) noexcept
   switch (c.missing) {
   case MissingStrategy::Interpolate:
   case MissingStrategy::ZeroCost:
-  case MissingStrategy::AROW:
     return c.variant.variant == DTWVariant::Standard;
+  case MissingStrategy::AROW: // its steps depend on the previous sample too: pair by pair
+    return false;
   case MissingStrategy::Error:
     break;
   }
@@ -189,11 +190,6 @@ auto dispatch_lane_kernel(const DistanceConfig &config, MakeFn &&make)
     if (config.metric == MetricType::SquaredL2)
       return make(PointwiseZeroCostSquaredL2{}, LanesCell{});
     return make(PointwiseZeroCostL1{}, LanesCell{});
-  }
-  if (config.missing == MissingStrategy::AROW) {
-    if (config.metric == MetricType::SquaredL2)
-      return make(PointwiseSquaredL2{}, AROWCell{});
-    return make(PointwiseL1{}, AROWCell{});
   }
   if (config.variant.variant == DTWVariant::ADTW)
     return make(PointwiseL1{}, ADTWCell<T>{ static_cast<T>(config.variant.adtw_penalty) });

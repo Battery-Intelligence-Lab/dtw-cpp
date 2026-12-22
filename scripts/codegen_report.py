@@ -79,8 +79,8 @@ CALL = re.compile(r"^\s+(?:call|callq|bl|blr)\s")
 LOOP = re.compile(r"This (?:Inner )?Loop Header|in Loop: Header=BB")
 # The kernel families the probe instantiates, the dispatcher's: each pointwise cost and DP cell it binds, by the name
 # its instantiations carry in either mangling (a cost's name is no part of another's), and the fill's lanes, MSM and
-# TWE. --no-calls passes only when every family has an innermost loop, so a probe that loses one fails however many
-# loops the others keep.
+# TWE, and DTW-AROW's own loop. --no-calls passes only when every family has an innermost loop, so a probe that loses
+# one fails however many loops the others keep.
 FAMILIES = {
     "lanes": r"dtwc_probe_lanes_",
     "l1": r"SpanL1Cost",
@@ -94,15 +94,13 @@ FAMILIES = {
     "mv_nan_aware_l1": r"SpanMVNanAwareL1Cost",
     "mv_nan_aware_l2": r"SpanMVNanAwareL2Cost",
     "mv_nan_aware_squared_l2": r"SpanMVNanAwareSquaredL2Cost",
-    "mv_arow_l1": r"SpanMVAROWL1Cost",
-    "mv_arow_squared_l2": r"SpanMVAROWSquaredL2Cost",
     "mv_weighted_l1": r"SpanMVWeightedL1Cost",
     "standard_cell": r"StandardCell",
     "adtw_cell": r"ADTWCell",
-    "arow_cell": r"AROWCell",
     "soft_cell": r"SoftCell",
     "msm": r"msm_distance",
     "twe": r"twe_distance",
+    "arow": r"arow_distance|dtwAROW_banded",
 }
 # Soft-DTW's cell is a log-sum-exp (SoftCell: exp, log, and scalbn where gamma's reciprocal overflows): in its kernels a
 # call into the C runtime's exp, log or scalbn, direct, through the import table or the GOT, or through a register loaded

@@ -23,8 +23,9 @@ import dtwcpp
 NAN = math.nan
 
 # x = [0, NaN, 2] against y = [0, 9, 9, 0]; the end cell |2 - 0| = 2 (squared 4) is on
-# every path. Zero cost: the NaN row takes both 9s for nothing: 2 (4). AROW enters a NaN
-# cell only diagonally, so the NaN takes one 9 and the 2 the other: 7 + 2 = 9 (49 + 4).
+# every path. Zero cost: the NaN row takes both 9s for nothing: 2 (4). AROW enters and
+# leaves a NaN cell only diagonally, so the NaN takes one 9 and the 2 the other: 7 + 2 = 9
+# (49 + 4), times 7/6 as six of the seven samples are observed.
 # Interpolate fills [0, 1, 2]; the 1 meets the first 0 and the 2 both 9s: 1 + 7 + 7 + 2
 # = 17 (1 + 49 + 49 + 4 = 103).
 GAP_X, GAP_Y = [0, NAN, 2], [0, 9, 9, 0]
@@ -38,8 +39,8 @@ ACCEPTED = [
     ({"band": 2}, [0, 1, 0, 2, 0], [0, 0, 0, 0, 0, 0, 2], 5),
     ({"missing_strategy": "zero_cost"}, GAP_X, GAP_Y, 2),
     ({"missing_strategy": "zero_cost", "metric": "squared_euclidean"}, GAP_X, GAP_Y, 4),
-    ({"missing_strategy": "arow"}, GAP_X, GAP_Y, 9),
-    ({"missing_strategy": "arow", "metric": "squared_euclidean"}, GAP_X, GAP_Y, 53),
+    ({"missing_strategy": "arow"}, GAP_X, GAP_Y, 9 * 7 / 6),
+    ({"missing_strategy": "arow", "metric": "squared_euclidean"}, GAP_X, GAP_Y, 53 * 7 / 6),
     ({"missing_strategy": "interpolate"}, GAP_X, GAP_Y, 17),
     ({"missing_strategy": "interpolate", "metric": "squared_euclidean"}, GAP_X, GAP_Y, 103),
     # The slopes of [0, 1, 2] are 1 and those of [0, 3, 6] are 3 throughout (the ends

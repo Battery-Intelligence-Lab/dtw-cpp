@@ -69,11 +69,10 @@ The current channel-aware routes are:
 | WDTW, dependent | `wdtwBanded_mv` |
 | ADTW, dependent | `adtwBanded_mv` |
 | ZeroCost missing data, dependent | `dtwMissing_banded_mv` |
-| AROW missing data, dependent | the multivariate AROW cost in the `Problem` resolver |
+| AROW missing data, dependent | `dtwAROW_banded_mv` |
 
 MSM, TWE, Soft-DTW and the Interpolate missing strategy have no channel-aware
-multivariate route and raise `InvalidInput` for `ndim > 1`, as does AROW with the
-Euclidean `MetricType::L2`.
+multivariate route and raise `InvalidInput` for `ndim > 1`.
 
 ### Direct C++ calls
 

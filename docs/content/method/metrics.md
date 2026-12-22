@@ -22,8 +22,8 @@ Every front end selects among all three. `Problem::set_metric` makes the
 metric part of a `Problem`'s distance semantics — its CPU and GPU fills, its
 bound distance function, mmap cache and checkpoint identities, and FastCLARA's
 samples. A metric other than L1 is implemented for Standard DTW, with or
-without a missing-data strategy, and for DDTW (univariate or multivariate; L2
-with AROW univariate only). WDTW, ADTW, Soft-DTW, MSM and TWE compute L1, so
+without a missing-data strategy, and for DDTW (univariate or multivariate).
+WDTW, ADTW, Soft-DTW, MSM and TWE compute L1, so
 another metric with them raises `InvalidInput`. `dtwc::distance::dtw` and a
 `Problem` apply this one rule (`core::validate`). The CLI's `--metric` is the
 same `Problem` setting: `l1`, `euclidean` or `squared_euclidean` on `--device cpu`

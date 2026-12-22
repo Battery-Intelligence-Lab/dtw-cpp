@@ -315,7 +315,7 @@ TEST_CASE("fill_distance_matrix: DDTW and Interpolate SIMD lanes agree with per-
   }
 }
 
-TEST_CASE("fill_distance_matrix: ADTW, WDTW, ZeroCost, and AROW SIMD lanes agree with per-pair oracle",
+TEST_CASE("fill_distance_matrix: ADTW, WDTW, ZeroCost and AROW fills agree with the per-pair function",
           "[lanes][fill]")
 {
   constexpr std::size_t N = 2 * dtwc::core::dtw_lanes<double> + 5;

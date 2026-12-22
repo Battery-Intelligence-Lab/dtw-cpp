@@ -4,7 +4,7 @@
  *
  * @details One kernel each for {Linear-space, Sakoe-Chiba banded (Sakoe & Chiba 1978,
  *          https://doi.org/10.1109/TASSP.1978.1163055)}.
- *          Variants (Standard, ADTW, WDTW, Soft-DTW, AROW) pick a Cell policy +
+ *          Variants (Standard, ADTW, WDTW, Soft-DTW) pick a Cell policy +
  *          Cost functor and call the same kernel. The wavefront shape,
  *          rolling-buffer scratch, and early-abandon handling live here once.
  *
@@ -22,9 +22,7 @@
  *                  The "no neighbour" sentinel is std::numeric_limits<T>::max().
  *                  T seed(T cost, size_t short_idx, size_t long_idx) const noexcept
  *                  — value placed at DP cell (0, 0). Default policies return
- *                  `cost` directly. AROW overrides to return 0 when cost is
- *                  NaN (the "missing pair" sentinel) so the diagonal-carry
- *                  doesn't propagate NaN downstream.
+ *                  `cost` directly.
  *
  *          @pre n_short <= n_long: orient() puts a pair that way, and run_dtw()
  *               is the per-pair entry that does it before building the Cost
@@ -259,47 +257,6 @@ struct SoftCell
   T seed(T cost, std::size_t /*short_idx*/, std::size_t /*long_idx*/) const noexcept
   {
     return cost;
-  }
-};
-
-/// AROW (Yurtman 2023): diagonal-carry when the pointwise cost is NaN (the
-/// "missing pair" sentinel from a NaN-propagating Cost functor). Otherwise
-/// standard min-of-3 + cost. Boundary treatment: when only one predecessor is
-/// available (i.e. first row/column), that predecessor is used; at (0,0) with
-/// no predecessors, `seed(NaN, 0, 0)` returns 0 — the DP anchor.
-struct AROWCell
-{
-  template <typename T>
-  T combine(T diag, T up, T left, T cost,
-            std::size_t /*short_idx*/, std::size_t /*long_idx*/) const noexcept
-  {
-    constexpr T maxValue = std::numeric_limits<T>::max();
-    const T m1 = (up < diag) ? up : diag;
-    const T m2 = (left < m1) ? left : m1;
-    const T non_missing = (m2 == maxValue) ? maxValue : (m2 + cost);
-    const T missing_val = (diag != maxValue) ? diag
-                        : (up != maxValue)   ? up
-                        : (left != maxValue) ? left
-                                             : T(0);
-    return std::isnan(cost) ? missing_val : non_missing;
-  }
-  template <typename T>
-  T combine_interior(T diag, T up, T left, T cost,
-                     std::size_t /*short_idx*/, std::size_t /*long_idx*/) const noexcept
-  {
-    const T m1 = (up < diag) ? up : diag;
-    const T m2 = (left < m1) ? left : m1;
-    return std::isnan(cost) ? diag : (m2 + cost);
-  }
-  template <typename T>
-  T boundary(T prev, T cost, std::size_t /*short_idx*/, std::size_t /*long_idx*/) const noexcept
-  {
-    return std::isnan(cost) ? prev : (prev + cost);
-  }
-  template <typename T>
-  T seed(T cost, std::size_t /*short_idx*/, std::size_t /*long_idx*/) const noexcept
-  {
-    return std::isnan(cost) ? T(0) : cost;
   }
 };
 

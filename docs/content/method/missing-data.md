@@ -15,16 +15,16 @@ The handling of NaN values is controlled by the `MissingStrategy` enum (defined 
 |----------|----------|----------|
 | `Error` | Throws a `std::runtime_error` if NaN is encountered (default); the distance functions throw its subclass `InvalidInput`, naming the series and position | Strict mode; data should be clean |
 | `ZeroCost` | NaN pairs contribute zero cost to the warping path | Tolerant alignment through gaps |
-| `AROW` | Diagonal-only alignment when NaN is encountered | Prevents free stretching through gaps |
+| `AROW` | DTW-AROW: a gap is matched one to one, and the distance is scaled up for the missing samples | Gaps that must not be stretched for free |
 | `Interpolate` | Linear interpolation preprocessing, then standard DTW | Smooth gap filling before comparison |
 
-NaN is the only missing-value marker; ±inf never is. The checked entry points — `dtwc::distance::*` (including `distance::missing` and `distance::arow`), Python's `dtwcpp.distance.dtw` and MATLAB's `dtwc.distance.dtw` — reject ±inf under every strategy, raising `InvalidInput` naming the series and the 0-based position, for example `distance::missing: x[2] is +inf`. The `dtwMissing_*` and `dtwAROW_*` wrappers below are the unchecked per-pair layer (see [DTW](../dtw/)): pass them finite values and NaN only.
+NaN is the only missing-value marker; ±inf never is. A matrix, a clustering and `cdist` refuse a series with no observed value (every value NaN; for `AROW`, a NaN in every time step) under every strategy, naming it: it has no distance to any other. The checked entry points — `dtwc::distance::*` (including `distance::missing` and `distance::arow`), Python's `dtwcpp.distance.dtw` and MATLAB's `dtwc.distance.dtw` — reject ±inf under every strategy, raising `InvalidInput` naming the series and the 0-based position, for example `distance::missing: x[2] is +inf`. The `dtwMissing_*` and `dtwAROW_*` wrappers below are the unchecked per-pair layer (see [DTW](../dtw/)): pass them finite values and NaN only.
 
 ## ZeroCost DTW
 
 **Reference:** Yurtman, Soenen, Meert & Blockeel, "Estimating Dynamic Time Warping Distance Between Time Series with Missing Data," *ECML PKDD 2023*, LNCS 14173, 221–237 ([DOI](https://doi.org/10.1007/978-3-031-43424-2_14)).
 
-When either $x[i]$ or $y[j]$ is NaN, the pointwise cost is set to zero. The warping path can pass through missing regions without penalty. The recurrence is identical to standard DTW:
+When either $x[i]$ or $y[j]$ is NaN, the pointwise cost is set to zero. The warping path can pass through missing regions without penalty, so a series with long gaps looks close to everything; the paper gives this scheme as the one that underestimates distances, and DTW-AROW below as its remedy. The recurrence is identical to standard DTW:
 
 $$C(i,j) = \text{cost}(x[i], y[j]) + \min\big(C(i-1,j-1),\; C(i-1,j),\; C(i,j-1)\big)$$
 
@@ -73,13 +73,19 @@ double dist_b = dtwc::dtwMissing_banded(std::span<const double>(x_ptr, nx), std:
 
 **Reference:** Yurtman, Soenen, Meert & Blockeel, *ECML PKDD 2023*, LNCS 14173, 221–237 ([DOI](https://doi.org/10.1007/978-3-031-43424-2_14); same paper as ZeroCost).
 
-DTW-AROW (Additional Restrictions on Warping) restricts the warping path to the **diagonal direction only** when NaN is encountered, enforcing one-to-one alignment through missing regions. This prevents the "free stretching" problem where standard DTW might exploit missing values by matching many observed points to a single missing point at zero cost.
+DTW-AROW (Additional Restrictions On Warping) keeps the path from using a gap to stretch for free. A step that **starts or ends at a missing sample must be diagonal**, so a gap is matched with as many samples of the other series:
 
-The recurrence is:
+$$C(i,j) = c(i,j) + \min\begin{cases} C(i-1,j-1) \\ C(i-1,j) & \text{if none of } x[i-1],\, x[i],\, y[j] \text{ is missing} \\ C(i,j-1) & \text{if none of } x[i],\, y[j-1],\, y[j] \text{ is missing} \end{cases}$$
 
-$$C(i,j) = \begin{cases} C(i-1,j-1) & \text{if } x[i] \text{ or } y[j] \text{ is NaN (diagonal only, zero cost)} \\ \min(C(i-1,j-1),\; C(i-1,j),\; C(i,j-1)) + d(x[i], y[j]) & \text{otherwise} \end{cases}$$
+with $C(0,0) = c(0,0)$ and $c(i,j) = 0$ where $x[i]$ or $y[j]$ is missing. The first row and column follow the same rule. The missing samples add no cost, so the path sum is scaled up by the share of samples observed:
 
-**Boundary rule (`AROWCell`):** At the origin cell $(0, 0)$, if $x[0]$ or $y[0]$ is NaN, $C(0, 0) = 0$. Along the first row ($i = 0$) and first column ($j = 0$), only a single predecessor exists, so NaN pairs propagate along that boundary with zero local cost ($C(i, 0) = C(i-1, 0)$ and $C(0, j) = C(0, j-1)$) rather than breaking reachability with $+\infty$. At band edges, if `diag` lies outside the Sakoe–Chiba band on a NaN cell, `AROWCell::combine` falls back to `up`, then `left`, then `0`.
+$$d(x, y) = C(n-1, m-1) \cdot \frac{n + m}{n_\text{observed} + m_\text{observed}}$$
+
+These are Eqs. (2) and (5) to (7) of the paper, except that DTWC++ returns the sum, as for every DTW distance, where the paper takes its square root. Without missing values the distance is standard DTW.
+
+**Pairs without a path.** Series of equal length always have one, the diagonal. Series of different lengths need some non-diagonal steps, and scattered gaps can leave no place for them. The pairwise functions then return the largest finite value (`DBL_MAX`), as for a band narrower than the length difference; a distance matrix, a clustering and `cdist` raise `InvalidInput`. FastCLARA and OneBatchPAM compute only some of the pairs, so they may finish where the full matrix is refused. Use `interpolate` or `zero_cost` for such data.
+
+**What the distance cannot see.** It rests on the samples that both series have. The scaling is at most a factor of two against a complete series, so a series with only a few observed samples is still close to everything and makes a tempting medoid; two series that are never observed together are 0 apart. Drop or interpolate such series before clustering.
 
 ### C++ API
 
@@ -150,7 +156,7 @@ bool any_nan = dtwc::has_missing(series);      // true if any NaN present
 
 ## Multivariate Missing Data
 
-Missing data support extends to multivariate time series with per-channel NaN handling. If channel $d$ at timestep $i$ is NaN, only that channel is skipped; other channels at the same timestep still contribute normally.
+`ZeroCost` handles NaN per channel: if channel $d$ at timestep $i$ is NaN, only that channel is skipped, and the other channels of the timestep still contribute. `AROW` takes a timestep with a NaN in any channel as missing, as the authors' code does.
 
 ```cpp
 #include <warping_missing.hpp>
@@ -160,10 +166,10 @@ double dist = dtwc::dtwMissing_banded_mv(x_ptr, nx_steps, y_ptr, ny_steps, /*ndi
 double dist_b = dtwc::dtwMissing_banded_mv(x_ptr, nx_steps, y_ptr, ny_steps, /*ndim=*/3, /*band=*/5);
 ```
 
-When `ndim == 1`, the multivariate functions dispatch to the faster scalar implementations. Through a `Problem`, `ZeroCost`, `AROW`, and `Interpolate` all execute on the CPU SIMD lane kernels (`core::dtw_kernel_lanes_packed`, processing $W$ series in parallel) for univariate Standard DTW.
+When `ndim == 1`, the multivariate functions dispatch to the faster scalar implementations. Through a `Problem`, univariate `ZeroCost` and `Interpolate` run on the CPU's SIMD lanes, several pairs at a time; `AROW` runs pair by pair.
 
-Through a `Problem`, `ZeroCost` and `AROW` take multivariate series; `Interpolate`, and `AROW` with
-the Euclidean `MetricType::L2`, are univariate only and raise `InvalidInput` for `ndim > 1`.
+Through a `Problem`, `ZeroCost` and `AROW` take multivariate series; `Interpolate` is univariate only
+and raises `InvalidInput` for `ndim > 1`.
 
 ---
 

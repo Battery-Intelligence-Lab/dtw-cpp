@@ -79,7 +79,7 @@ enum class MissingStrategy
 {
   Error,        ///< Throw if NaN encountered (default, backward-compatible)
   ZeroCost,     ///< Zero local cost for NaN pairs (Yurtman et al. 2023 baseline; warping_missing.hpp)
-  AROW,         ///< DTW-AROW (Yurtman et al. 2023): one-to-one diagonal-only alignment for missing positions
+  AROW,         ///< DTW-AROW (Yurtman et al. 2023): steps at a missing sample are diagonal, the sum scaled for the missing samples
   Interpolate   ///< Linear interpolation preprocessing, then standard DTW
 };
 

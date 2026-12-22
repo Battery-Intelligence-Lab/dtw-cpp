@@ -15,10 +15,8 @@
 #include "../warping_adtw.hpp"       // adtwBanded, adtwBanded_mv
 #include "../warping_ddtw.hpp"       // ddtwBanded, derivative_transform_mv_inplace
 #include "../warping_missing.hpp"    // dtwMissing_banded, dtwMissing_banded_mv
-#include "../warping_missing_arow.hpp" // dtwAROW_banded
+#include "../warping_missing_arow.hpp" // dtwAROW_banded_mv
 #include "../warping_wdtw.hpp"       // wdtwBanded, wdtwBanded_mv, wdtw_weights
-#include "dtw_cost.hpp"              // SpanMVAROW*Cost
-#include "dtw_kernel.hpp"            // run_dtw, AROWCell
 #include "dtw_options.hpp"           // DistanceConfig, variant_names
 #include "msm.hpp"                   // msm_distance
 #include "public_distance.hpp"       // normalize_public_distance
@@ -80,30 +78,23 @@ auto make_interpolate(const DistanceConfig &c)
   };
 }
 
+// DTW-AROW can leave series of different lengths no path. A collection refuses such a pair, as it
+// refuses a band that leaves none (that one before any pair: here it keeps the max() sentinel).
 template <typename T>
 auto make_arow(const DistanceConfig &c)
   -> std::function<double(std::span<const T>, std::span<const T>)>
 {
-  // AROW (Yurtman 2023) via the unified kernel: a NaN-propagating cost and
-  // AROWCell, which carries the diagonal predecessor when the cost is NaN.
-  const int band = c.band;
-  const MetricType metric = c.metric;
-  if (c.ndim > 1) {
-    // Per-channel skip for the cost; AROW only when a pair has no comparable
-    // channel, so one channel is scalar AROW. L1 or squared L2: validate()
-    // refuses L2, which has no multivariate AROW cost.
-    return [band, metric, ndim = c.ndim](std::span<const T> x, std::span<const T> y) -> double {
-      const auto x_steps = x.size() / ndim;
-      const auto y_steps = y.size() / ndim;
-      if (metric == MetricType::SquaredL2)
-        return normalize_public_distance(run_dtw<SpanMVAROWSquaredL2Cost>(
-          x.data(), x_steps, y.data(), y_steps, band, AROWCell{}, T(-1), ndim));
-      return normalize_public_distance(run_dtw<SpanMVAROWL1Cost>(
-        x.data(), x_steps, y.data(), y_steps, band, AROWCell{}, T(-1), ndim));
-    };
-  }
-  return [band, metric](std::span<const T> x, std::span<const T> y) -> double {
-    return normalize_public_distance(dtwAROW_banded(x, y, band, metric));
+  return [band = c.band, metric = c.metric, ndim = c.ndim](std::span<const T> x, std::span<const T> y) -> double {
+    const std::size_t nx = x.size() / ndim, ny = y.size() / ndim;
+    const T distance = dtwAROW_banded_mv<T>(x.data(), nx, y.data(), ny, ndim, band, metric);
+    const std::size_t gap = nx > ny ? nx - ny : ny - nx;
+    if (distance == std::numeric_limits<T>::max() && nx != ny && nx > 0 && ny > 0
+        && (band < 0 || gap <= static_cast<std::size_t>(band)))
+      throw InvalidInput("missing strategy arow: no warping path fits a pair of series of " + std::to_string(nx)
+                         + " and " + std::to_string(ny) + " steps, because every step at a missing value is diagonal. Use "
+                         + (ndim == 1 ? "interpolate or zero_cost" : "zero_cost")
+                         + ", or series of equal length, which always have a path.");
+    return normalize_public_distance(distance);
   };
 }
 
@@ -368,9 +359,7 @@ void validate(const DistanceConfig &c, bool f32)
                         : p.variant == DTWVariant::TWE       ? "TWE distance"
                         : p.variant == DTWVariant::SoftDTW   ? "Soft-DTW"
                         : c.missing == MissingStrategy::Interpolate ? "MissingStrategy::Interpolate"
-                        : c.missing == MissingStrategy::AROW && c.metric == MetricType::L2
-                          ? "metric L2 with MissingStrategy::AROW"
-                          : nullptr;
+                                                                    : nullptr;
     if (feature) throw InvalidInput(std::string(feature) + " is univariate in this release (ndim must be 1)");
   }
 

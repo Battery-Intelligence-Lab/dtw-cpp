@@ -23,8 +23,8 @@ function test_distance_matches_the_hand_value(testCase)
         {'Band', 2},                              [0 1 0 2 0], [0 0 0 0 0 0 2], 5
         {'MissingStrategy', 'zero_cost'},         gx,          gy,              2
         [{'MissingStrategy', 'zero_cost'}, sq],   gx,          gy,              4
-        {'MissingStrategy', 'arow'},              gx,          gy,              9
-        [{'MissingStrategy', 'arow'}, sq],        gx,          gy,              53
+        {'MissingStrategy', 'arow'},              gx,          gy,              9 * 7 / 6
+        [{'MissingStrategy', 'arow'}, sq],        gx,          gy,              53 * 7 / 6
         {'MissingStrategy', 'interpolate'},       gx,          gy,              17
         [{'MissingStrategy', 'interpolate'}, sq], gx,          gy,              103
         {'Variant', 'ddtw'},                      [0 1 2],     [0 3 6],         6

@@ -65,7 +65,7 @@ inline double soft_dtw_divergence(double xy, double xx, double yy) noexcept
 /// `ys`, none empty, of any lengths (both unconstrained and Sakoe-Chiba banded);
 /// their W distances out, each agreeing with resolve_dtw_fn's function within the
 /// FMA route bound. Active for univariate Standard DTW, DDTW, ADTW, WDTW, and
-/// MissingStrategy::{ZeroCost, AROW, Interpolate}; empty otherwise (callers fall
+/// MissingStrategy::{ZeroCost, Interpolate}; empty otherwise (callers fall
 /// back to pair-by-pair).
 template <typename T>
 std::function<void(std::span<const T>, std::span<const std::span<const T>>, std::span<double>)>

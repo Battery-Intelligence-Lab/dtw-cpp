@@ -65,8 +65,7 @@ T probe_mv(const T *x, std::size_t nx, const T *y, std::size_t ny, std::size_t n
   const auto m = static_cast<core::MetricType>(metric);
   return dtwc::dtwBanded_mv<T>(x, nx, y, ny, ndim, band, T(-1), m)
          + dtwc::dtwMissing_banded_mv<T>(x, nx, y, ny, ndim, band, T(-1), m)
-         + core::run_dtw<core::SpanMVAROWSquaredL2Cost>(x, nx, y, ny, band, core::AROWCell{}, T(-1), ndim)
-         + core::run_dtw<core::SpanMVAROWL1Cost>(x, nx, y, ny, band, core::AROWCell{}, T(-1), ndim)
+         + dtwc::dtwAROW_banded_mv<T>(x, nx, y, ny, ndim, band, m)
          + dtwc::wdtwBanded_mv<T>(x, nx, y, ny, ndim, { weights, n_weights }, band)
          + dtwc::adtwBanded_mv<T>(x, nx, y, ny, ndim, band, T(0.5))
          + dtwc::dtwBanded(std::span<const T>(x, nx), std::span<const T>(y, ny), band, T(-1), m);
@@ -119,14 +118,13 @@ float dtwc_probe_full_early_f32(
   return dtwc::dtwBanded(std::span<const float>(x, nx), std::span<const float>(y, ny), -1, early_abandon);
 }
 
-// The remaining cells and kernels: ADTW, AROW, banded, MSM, TWE. The full-DTW wrappers above
+// The remaining cells and kernels: ADTW, banded, MSM, TWE. The full-DTW wrappers above
 // pass band -1, so no banded loop reaches the listing from them: each precision needs its own.
 double dtwc_probe_kernels_f64(const double *x, std::size_t nx, const double *y, std::size_t ny)
 {
   namespace core = dtwc::core;
   const auto cost = [x, y](std::size_t i, std::size_t j) noexcept { return AbsDiff{}(x[i], y[j]); };
   return core::dtw_kernel_linear<double>(nx, ny, cost, core::ADTWCell<double>{0.5})
-         + core::dtw_kernel_banded<double>(nx, ny, 8, cost, core::AROWCell{})
          + dtwc::dtwBanded(std::span<const double>(x, nx), std::span<const double>(y, ny), 8, -1.0)
          + core::msm_distance<double>(x, nx, y, ny) + core::twe_distance<double>(x, nx, y, ny);
 }
@@ -136,7 +134,6 @@ float dtwc_probe_kernels_f32(const float *x, std::size_t nx, const float *y, std
   namespace core = dtwc::core;
   const auto cost = [x, y](std::size_t i, std::size_t j) noexcept { return AbsDiff{}(x[i], y[j]); };
   return core::dtw_kernel_linear<float>(nx, ny, cost, core::ADTWCell<float>{0.5f})
-         + core::dtw_kernel_banded<float>(nx, ny, 8, cost, core::AROWCell{})
          + dtwc::dtwBanded(std::span<const float>(x, nx), std::span<const float>(y, ny), 8, -1.0f)
          + core::msm_distance<float>(x, nx, y, ny) + core::twe_distance<float>(x, nx, y, ny);
 }

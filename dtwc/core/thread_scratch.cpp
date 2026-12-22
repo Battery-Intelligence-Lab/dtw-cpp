@@ -100,8 +100,8 @@ std::size_t scratch_bytes(const DistanceConfig &c, std::size_t length)
   if (c.variant.mv_mode == MVMode::Independent && c.ndim > 1) return 2 * length * value + dp; // cx, cy (warping.hpp)
   const std::size_t lanes = c.ndim == 1 ? 3 * length * dtw_lanes<T> * value : 0;
   switch (c.missing) {
-  case MissingStrategy::ZeroCost:
-  case MissingStrategy::AROW: return lanes + dp;
+  case MissingStrategy::ZeroCost: return lanes + dp;
+  case MissingStrategy::AROW: return length * value; // linear_short_buf (warping_missing_arow.hpp), with or without a band
   case MissingStrategy::Interpolate: return 2 * length * value + lanes + dp; // x_buffer, y_buffer + lanes
   case MissingStrategy::Error: break;
   }

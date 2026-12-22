@@ -234,8 +234,6 @@ std::vector<Refusal> refusals()
     { "Soft-DTW is univariate", { .variant = { .variant = V::SoftDTW }, .ndim = 2 }, false, "Soft-DTW" + univariate },
     { "Interpolate is univariate", { .missing = M::Interpolate, .ndim = 2 }, false,
       "MissingStrategy::Interpolate" + univariate },
-    { "AROW has no multivariate L2 cost", { .metric = MetricType::L2, .missing = M::AROW, .ndim = 2 }, false,
-      "metric L2 with MissingStrategy::AROW" + univariate },
   };
 }
 

@@ -6,11 +6,12 @@
  * @details A pair is missing when x[i] or y[j] is NaN. The local cost is |x - y| (L1) or
  *          (x - y)^2 (SquaredL2) for an observed pair and 0 for a missing one.
  *          - ZeroCost: the standard recurrence, C(i,j) = cost + min(C(i-1,j-1), C(i-1,j), C(i,j-1)).
- *          - AROW (Yurtman et al., ECML-PKDD 2023): a missing pair adds nothing and may only
- *            be entered diagonally, C(i,j) = C(i-1,j-1). In the first row and column there
- *            is one predecessor and no stretching to forbid, so a missing pair there takes it
- *            (the diagonal does not exist) at zero cost.
- *          An empty series, or a band narrower than the length difference, is infinity.
+ *          - AROW (Yurtman et al., ECML-PKDD 2023, Eq. 6 and 7): a step that starts or ends at a
+ *            missing pair is diagonal, in the first row and column too, and the path sum is
+ *            multiplied by (nx + ny) / (observed samples of x and y). Two series without an
+ *            observed sample are 0 apart.
+ *          No path (an empty series, a band narrower than the length difference, or gaps that leave
+ *          series of different lengths none) is infinity.
  *
  * @author Volkan Kumtepeli
  * @date 01 Oct 2026
@@ -42,21 +43,26 @@ inline double missing_dtw_oracle(MissingRule rule, std::span<const double> x, st
     for (std::size_t j = 0; j < ny; ++j) {
       const std::size_t offset = i > j ? i - j : j - i;
       if (band >= 0 && offset > static_cast<std::size_t>(band)) continue;
-      const bool missing = std::isnan(x[i]) || std::isnan(y[j]);
+      const auto missing_at = [&](std::size_t r, std::size_t c) { return std::isnan(x[r]) || std::isnan(y[c]); };
+      const bool missing = missing_at(i, j);
       const double diff = x[i] - y[j];
       const double cost = missing ? 0.0 : squared ? diff * diff : std::abs(diff);
       const double diag = i && j ? at(i - 1, j - 1) : inf;
-      const double up = i ? at(i - 1, j) : inf;
-      const double left = j ? at(i, j - 1) : inf;
-      if (i == 0 && j == 0) at(i, j) = cost;
-      else if (rule == MissingRule::AROW && missing)
-        at(i, j) = std::isfinite(diag) ? diag : std::isfinite(up) ? up : left;
-      else at(i, j) = cost + std::min(std::min(diag, up), left);
+      const auto step_from = [&](std::size_t r, std::size_t c) { // a step along one series only
+        return rule == MissingRule::AROW && (missing || missing_at(r, c)) ? inf : at(r, c);
+      };
+      const double up = i ? step_from(i - 1, j) : inf;
+      const double left = j ? step_from(i, j - 1) : inf;
+      at(i, j) = i == 0 && j == 0 ? cost : cost + std::min(std::min(diag, up), left);
     }
-  return at(nx - 1, ny - 1);
+  const double path = at(nx - 1, ny - 1);
+  if (rule == MissingRule::ZeroCost || std::isinf(path)) return path;
+  const auto seen = [](double v) { return !std::isnan(v); };
+  const auto observed = std::count_if(x.begin(), x.end(), seen) + std::count_if(y.begin(), y.end(), seen);
+  return observed == 0 ? 0.0 : path * (static_cast<double>(nx + ny) / static_cast<double>(observed));
 }
 
-/// The library's sentinel for a window with no path is max(); the oracle's is infinity.
+/// The library's sentinel for a pair with no path is max(); the oracle's is infinity.
 inline bool same_distance(double got, double want)
 {
   return std::isinf(want) ? got == std::numeric_limits<double>::max() : got == want;
