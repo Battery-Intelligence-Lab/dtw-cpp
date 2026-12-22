@@ -1,7 +1,7 @@
 DTW-C++
 ===========================
 [![DOI](https://joss.theoj.org/papers/10.21105/joss.06881/status.svg)](https://doi.org/10.21105/joss.06881)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.13551469.svg)](https://doi.org/10.5281/zenodo.13551469)
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.13551468-blue.svg)](https://doi.org/10.5281/zenodo.13551468)
 [![Website](https://img.shields.io/website?url=https%3A%2F%2Fbattery-intelligence-lab.github.io%2Fdtw-cpp%2F)](https://battery-intelligence-lab.github.io/dtw-cpp/)
 
 [![Ubuntu unit](https://github.com/Battery-Intelligence-Lab/dtw-cpp/workflows/Ubuntu%20unit/badge.svg)](https://github.com/Battery-Intelligence-Lab/dtw-cpp/actions)
