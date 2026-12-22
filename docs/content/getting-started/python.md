@@ -162,7 +162,7 @@ print(f"Iterations:     {clf.n_iter_}")
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `n_clusters` | int | `3` | Number of clusters |
-| `method` | str | `"auto"` | Any `dtwcpp.cluster` method; with `metric="precomputed"`, `auto` (which then runs `pam`) or one that reads the matrix (`pam`, `kmedoids`, `mip`, `lrcore`, `hierarchical`) |
+| `method` | str | `"auto"` | Any `dtwcpp.cluster` method; with `metric="precomputed"`, `auto` (which then runs `pam`) or one that reads the matrix (`pam`, `kmedoids`, `mip`, `lrcore`, `hierarchical`). A method's own settings, such as `dc`, `linkage` or `sample_size`, stay at their defaults here; `cluster()` takes them |
 | `variant` | str | `"standard"` | DTW variant: `"standard"`, `"ddtw"`, `"wdtw"`, `"adtw"`, `"softdtw"` (gamma 1), `"msm"`, `"twe"` |
 | `band` | int | `-1` | Sakoe-Chiba band width (`-1` = full DTW) |
 | `max_iter` | int | `100` | Maximum iterations of the method (at least 1) |
@@ -333,6 +333,9 @@ distance cache. Use one `Problem` per thread, or call `fill_distance_matrix()`
 first and only read afterwards.
 
 `OMP_NUM_THREADS` sets the number of threads a computation uses. Ctrl-C takes effect only when a computation ends.
+With a method that builds the distance matrix (`pam`, `kmedoids`, `hierarchical`, `mip`, `lrcore`, and `auto` where it
+runs `pam`), give a long run `checkpoint=` and `checkpoint_interval=`: if you have to stop the process, the same call
+resumes the matrix from its last save ([Checkpointing](../checkpointing/)).
 
 ## Quality scores
 

@@ -1040,7 +1040,7 @@ void save_outputs_and_checkpoint(RunContext &ctx)
   ctx.stage.note(std::string(saves_checkpoint ? "the checkpoint, then "
                              : has_checkpoint ? "no distances were computed: no checkpoint written, then "
                                               : "")
-                 + (config.output.empty() ? std::string("no result files (no -o)") : "the result files"));
+                 + (config.output.empty() ? std::string("no result files: the run had no output directory (-o)") : "the result files"));
   std::optional<std::string> checkpoint_failure;
   if (has_checkpoint && !saves_checkpoint && config.verbose)
     std::cout << "No distances were computed: no checkpoint written.\n";

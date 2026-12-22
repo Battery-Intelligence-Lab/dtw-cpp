@@ -1338,7 +1338,8 @@ NB_MODULE(_dtwcpp_core, m)
     return dtwc::algorithms::fast_clara(prob, opts); }, "prob"_a, "n_clusters"_a, "sample_size"_a = -1, "n_samples"_a = 5, "max_iter"_a = 100, "seed"_a = dtwc::settings::DEFAULT_RANDOM_SEED,
         "Run FastCLARA scalable k-medoids clustering.\n\n"
         "Runs FastPAM on random subsamples and assigns all points to the\n"
-        "best medoids found. Avoids O(N^2) memory of full PAM.\n\n"
+        "best medoids found. Avoids O(N^2) memory of full PAM. A distance matrix the\n"
+        "Problem holds is read only where sample_size >= N, which is one FastPAM run.\n\n"
         "The C++ core writes labels/medoids/k back into prob, so\n"
         "silhouette(prob) and davies_bouldin(prob) work after this call.\n\n"
         "Parameters:\n"
@@ -1360,7 +1361,8 @@ NB_MODULE(_dtwcpp_core, m)
     options.max_iter = max_iter;
     options.random_seed = seed;
     nb::gil_scoped_release release;
-    return dtwc::algorithms::one_batch_pam(prob, options); }, "prob"_a, "n_clusters"_a, "batch_size"_a = -1, "max_iter"_a = 100, "seed"_a = dtwc::settings::DEFAULT_RANDOM_SEED, "Run OneBatchPAM using one fixed N-by-m distance table (AAAI 2025).");
+    return dtwc::algorithms::one_batch_pam(prob, options); }, "prob"_a, "n_clusters"_a, "batch_size"_a = -1, "max_iter"_a = 100, "seed"_a = dtwc::settings::DEFAULT_RANDOM_SEED, "Run OneBatchPAM using one fixed N-by-m distance table (AAAI 2025), computed from the\n"
+        "series: a distance matrix the Problem holds, filled or supplied, is not read.");
 
   // =========================================================================
   // DTW barycenters

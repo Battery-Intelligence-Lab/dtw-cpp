@@ -370,7 +370,7 @@ std::string RunReport::render() const
     row(out, "result", "none");
   } else {
     row(out, "cost", shortest_text(clustering->cost));
-    std::string silhouette = "not computed: no output directory (-o)";
+    std::string silhouette = "not computed by the run, which had no output directory (-o)";
     if (silhouettes) silhouette = silhouettes->mean ? "mean " + four_digits(*silhouettes->mean) : silhouettes->why_not;
     row(out, "silhouette", silhouette);
     row(out, "clusters", std::to_string(clustering->sizes.size()) + "; sizes " + first_of(clustering->sizes));

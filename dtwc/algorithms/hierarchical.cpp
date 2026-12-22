@@ -32,8 +32,9 @@ Dendrogram build_dendrogram(Problem &prob, const HierarchicalOptions &opts)
   const index_t N = prob.size();
 
   if (N > opts.max_points)
-    throw InvalidInput(
-      "build_dendrogram: N=" + std::to_string(N) + " exceeds max_points=" + std::to_string(opts.max_points));
+    throw InvalidInput("Hierarchical clustering takes at most max_points = " + std::to_string(opts.max_points)
+                       + " series, and there are " + std::to_string(N)
+                       + ": use another method, such as pam or clara, or give build_dendrogram a higher max_points.");
 
   prob.fill_distance_matrix();
 
