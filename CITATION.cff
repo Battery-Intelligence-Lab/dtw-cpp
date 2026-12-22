@@ -10,6 +10,7 @@ authors:
   given-names: David A.
   orcid: "https://orcid.org/0000-0002-0620-3955"
 doi: 10.5281/zenodo.13551469
+version: "2.0.0"
 message: If you use this software, please cite our article in the
   Journal of Open Source Software.
 preferred-citation:

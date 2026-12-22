@@ -174,6 +174,15 @@ jobs:
 
       - run: uv build --sdist
 
+      # The wheels are built from the checkout, so this is the one run of the file that is uploaded:
+      # a fresh environment outside the checkout builds it and runs the wheels' smoke test.
+      - name: Install and test the source distribution
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sdist-venv"
+          "$RUNNER_TEMP/sdist-venv/bin/pip" install "$GITHUB_WORKSPACE"/dist/*.tar.gz
+          cd "$RUNNER_TEMP"
+          sdist-venv/bin/python -c "from dtwcpp._wheel_smoke import run; run()"
+
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: sdist
@@ -189,8 +198,6 @@ jobs:
     permissions:
       id-token: write  # Required for OIDC trusted publishing
     steps:
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
@@ -208,7 +215,11 @@ jobs:
             esac
           done
 
-      - run: uv publish --publish-url https://test.pypi.org/legacy/ dist/*
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          packages-dir: dist
+          attestations: true
 
   # Real PyPI is manual: dispatch on a v* ref with publish_pypi=true only after
   # reviewing every platform artifact. A tag push alone stops at TestPyPI.
@@ -224,8 +235,6 @@ jobs:
     permissions:
       id-token: write  # Required for OIDC trusted publishing
     steps:
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
@@ -243,4 +252,7 @@ jobs:
             esac
           done
 
-      - run: uv publish dist/*
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist
+          attestations: true

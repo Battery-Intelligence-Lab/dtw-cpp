@@ -215,7 +215,10 @@ else()
     "  To build anyway (SINGLE-THREADED, EXTREMELY slow for large datasets),\n"
     "  re-run configure with -DDTWC_ALLOW_SEQUENTIAL=ON.\n"
     "  To fix properly: install libomp (Clang), enable OpenMP in your compiler,\n"
-    "  or pass -DOpenMP_CXX_FLAGS / -DOpenMP_CXX_LIB_NAMES manually.")
+    "  or pass -DOpenMP_CXX_FLAGS / -DOpenMP_CXX_LIB_NAMES manually.\n"
+    "  With pip: a -D option is --config-settings=cmake.define.NAME=VALUE, and on macOS\n"
+    "  brew install libomp\n"
+    "  OpenMP_ROOT=$(brew --prefix libomp) pip install dtwcpp")
 endif()
 
 # What each library compiles with and passes to nothing that links it:
