@@ -5,7 +5,7 @@
     fit() hands C++ one Problem, configured by a Config exactly as
     dtwcpp.cluster() is and clustered through a Problem, in RAM:
     Problem.cluster() runs the method, its n_init seeded restarts on one
-    distance matrix. metric="precomputed" takes the
+    distance matrix where the method uses one. metric="precomputed" takes the
     sklearn convention: fit reads an N x N distance matrix, predict and
     transform an M x N one.
 @author Volkan Kumtepeli
@@ -39,7 +39,7 @@ except ImportError:
         def fit_transform(self, X, y=None, **fit_params):
             return self.fit(X, y, **fit_params).transform(X)
 
-    class NotFittedError(RuntimeError):
+    class NotFittedError(ValueError, AttributeError):  # sklearn's bases
         pass
 
 
@@ -90,12 +90,13 @@ class DTWClustering(ClusterMixin, TransformerMixin, BaseEstimator):
     ----------
     n_clusters : int, default=3
         Number of clusters.
-    method : str, default="pam"
-        Any ``dtwcpp.cluster`` method: ``"pam"`` (FastPAM, Schubert &
+    method : str, default="auto"
+        Any ``dtwcpp.cluster`` method: ``"auto"`` (PAM on a GPU and for up to
+        5,000 series on the CPU, CLARA above), ``"pam"`` (FastPAM, Schubert &
         Rousseeuw 2021), ``"onebatch"``, ``"clara"``, ``"kmedoids"``,
-        ``"mip"``, ``"lrcore"``, ``"hierarchical"``, ``"tadpole"`` or
-        ``"auto"``. With ``metric="precomputed"`` the methods that compute their
-        own distances (auto, onebatch, clara, tadpole) are refused.
+        ``"mip"``, ``"lrcore"``, ``"hierarchical"`` or ``"tadpole"``. With
+        ``metric="precomputed"``, ``"auto"`` runs PAM, and the methods that
+        compute their own distances (onebatch, clara, tadpole) are refused.
     variant : str, default="standard"
         DTW variant: ``"standard"``, ``"ddtw"``, ``"wdtw"``, ``"adtw"``,
         ``"softdtw"``, ``"msm"`` or ``"twe"``.
@@ -105,7 +106,7 @@ class DTWClustering(ClusterMixin, TransformerMixin, BaseEstimator):
         Iteration limit of the method, at least 1.
     n_init : int, default=1
         Seeded restarts (PAM, kmedoids): restart ``i`` uses the seed
-        ``random_state + i`` and the lowest cost is kept, on one distance matrix.
+        ``random_state + i`` and the lowest cost is kept.
     wdtw_g, adtw_penalty, sdtw_gamma, msm_c, twe_nu, twe_lambda : float
         The variant parameters (each read only by its variant).
     mv_mode : str, default="dependent"
@@ -134,12 +135,11 @@ class DTWClustering(ClusterMixin, TransformerMixin, BaseEstimator):
         line on stderr saying why, instead of raising :class:`dtwcpp.DeviceError`.
         ``True`` with ``device="hpc"``, which runs remotely, raises
         :class:`dtwcpp.InvalidInput`.
-    dtype : str, default="float64"
-        Series storage precision (``"float64"`` or ``"float32"``).
+    dtype : str or None, default=None
+        Series storage precision (``"float64"`` or ``"float32"``); None keeps a
+        Dataset's or Data's own and stores other input as float64.
     matrix_dtype : str, default="float64"
         Distance matrix storage precision (``"float64"`` or ``"float32"``).
-    ram_limit : int or str, default=0
-        Memory budget in bytes or size string such as ``"8G"`` (``0`` = automatic).
 
     Attributes
     ----------
@@ -149,12 +149,12 @@ class DTWClustering(ClusterMixin, TransformerMixin, BaseEstimator):
     n_iter_ : int
     """
 
-    def __init__(self, n_clusters=3, method="pam", variant="standard", band=-1,
+    def __init__(self, n_clusters=3, method="auto", variant="standard", band=-1,
                  max_iter=100, n_init=1, wdtw_g=0.05, adtw_penalty=1.0,
                  sdtw_gamma=1.0, msm_c=1.0, twe_nu=0.001, twe_lambda=1.0,
                  mv_mode="dependent", missing_strategy="error", metric="l1",
                  batch_size=-1, random_state=None, device=None, fallback=False,
-                 dtype="float64", matrix_dtype="float64", ram_limit=0):
+                 dtype=None, matrix_dtype="float64"):
         self.n_clusters = n_clusters
         self.method = method
         self.variant = variant
@@ -176,7 +176,6 @@ class DTWClustering(ClusterMixin, TransformerMixin, BaseEstimator):
         self.fallback = fallback
         self.dtype = dtype
         self.matrix_dtype = matrix_dtype
-        self.ram_limit = ram_limit
 
     def _precomputed(self):
         return self.metric == "precomputed"
@@ -209,13 +208,12 @@ class DTWClustering(ClusterMixin, TransformerMixin, BaseEstimator):
             "seed": seed,
             "mv_mode": self.mv_mode,
             "matrix_dtype": self.matrix_dtype,
-            "ram_limit": self.ram_limit,
             **self._distance(),
         }
         if self._precomputed():
             del settings["metric"]  # the distances are given, not computed
         for key, value in settings.items():
-            _set_key(config, key, value)
+            _set_key(config, key, value, name="random_state" if key == "seed" else None)
         return config
 
     def fit(self, X, y=None):
@@ -227,10 +225,13 @@ class DTWClustering(ClusterMixin, TransformerMixin, BaseEstimator):
             raise TypeError(f"fallback must be a bool, got {type(self.fallback).__name__}")
         device = self.device if self.device is not None else dtwcpp.device()
         # Validate parameter values (dtype, config bounds, domain constraints) on CPU before device lookup.
-        if not isinstance(self.dtype, str):
-            raise TypeError(f"dtype must be a string such as 'float32', got {type(self.dtype).__name__}")
-        _dtwcpp_core._dtype(self.dtype)
+        if self.dtype is not None:
+            if not isinstance(self.dtype, str):
+                raise TypeError(f"dtype must be a string such as 'float32', got {type(self.dtype).__name__}")
+            _dtwcpp_core._dtype(self.dtype)
         config = self._config()
+        if self._precomputed() and config.method == "auto":
+            config.method = "pam"  # auto's choice by N may be CLARA, which reads the series
         _validate_config_values(config)
 
         backend, _ = _resolve_device(device, bool(self.fallback))
@@ -266,8 +267,6 @@ class DTWClustering(ClusterMixin, TransformerMixin, BaseEstimator):
                         *self._distance()]
             if config.matrix_dtype != "float64":
                 hpc_keys.append("matrix_dtype")
-            if config.ram_limit != 0:
-                hpc_keys.append("ram_limit")
             self.labels_ = _hpc.cluster_on_hpc(
                 load(data), config, tuple(hpc_keys), device=device)
             # Labels only: predict and transform have no medoids to read.
@@ -381,6 +380,9 @@ class DTWClustering(ClusterMixin, TransformerMixin, BaseEstimator):
             return distance.cdist(query_data, center_data, device="cpu", **settings)
 
         if isinstance(X, _dtwcpp_core.Data):
+            if X.ndim != 1:
+                raise ValueError(
+                    f"X has {X.ndim} channels, but DTWClustering was fitted on univariate series.")
             queries = [np.asarray(X.series(i), dtype=np.float64) for i in range(X.size)]
         else:
             queries, _ = _series(X)

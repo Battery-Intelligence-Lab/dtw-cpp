@@ -19,7 +19,7 @@ Convert datasets into formats optimized for DTWC++ v2.0, especially Arrow IPC (m
 
 ## Recommended: `dtwc-convert` CLI (to Arrow IPC)
 
-Installed automatically with the `dtwcpp` Python package:
+Installed automatically with the `dtwcpp` Python package; writing Arrow IPC needs `pip install "dtwcpp[parquet]"`:
 
 ```bash
 dtwc-convert input.parquet -o output.arrow
@@ -28,7 +28,7 @@ dtwc-convert input.csv -o output.arrow --skip-rows 1 --skip-cols 1 --delimiter "
 dtwc-convert input.h5 -o output.arrow
 ```
 
-Options shown above: `ndim` (`1`), `skip-rows` (`0`), `skip-cols` (`0`), `delimiter` (auto), `columns` (feature columns for columnar Parquet), and `name-column` (Parquet series ID column).
+Options shown above: `ndim` (`1`), `skip-rows` (`0`), `skip-cols` (`0`), `delimiter` (auto), `columns` (feature columns for columnar Parquet), and `name-column` (Parquet series ID column; default: the first string column).
 
 ## Programmatic conversion in Python
 
@@ -38,7 +38,7 @@ import dtwcpp as dc
 ds = dc.load("input.csv", skip_rows=1, skip_cols=1)
 series = ds.as_series()
 
-# Save to Parquet (requires pyarrow)
+# Save to Parquet (requires pyarrow); names=, here and for HDF5, is one name per series
 dc.save_dataset_parquet(series, "output.parquet")
 
 # Save to HDF5 (requires h5py)

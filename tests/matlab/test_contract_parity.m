@@ -313,6 +313,8 @@ function test_keys_are_python_words_in_camel_case(testCase)
     listed = regexp(err.message, '^unknown key ''NoSuchKey''\. Valid: (.*)\.$', 'tokens', 'once');
     verifyEqual(testCase, sort(strsplit(listed{1}, ', ')), camel(cluster_words));
 
+    verifyEqual(testCase, dtwc.DTWClustering().Method, 'auto');   % Python's default
+
     mc = ?dtwc.DTWClustering;
     settable = {mc.PropertyList(strcmp({mc.PropertyList.SetAccess}, 'public')).Name};
     verifyEqual(testCase, sort(settable), camel(estimator_words));

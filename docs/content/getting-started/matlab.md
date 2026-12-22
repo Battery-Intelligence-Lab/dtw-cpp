@@ -194,7 +194,8 @@ Accepts the distance keys (`Variant`, `Band`, `Metric`, `MissingStrategy`, `Wdtw
 ## DTWClustering class
 
 `dtwc.DTWClustering` is Python's `dtwcpp.DTWClustering`: k-medoids clustering
-with DTW distance, FastPAM by default. It is a value class, so `fit` returns the
+with DTW distance, by `'auto'` unless told otherwise (FastPAM on a GPU and for up to
+5,000 series on the CPU, FastCLARA above). It is a value class, so `fit` returns the
 fitted object.
 
 ### Basic usage
@@ -218,14 +219,14 @@ can take (`MaxIter` 0, an unknown `Metric`) raises `dtwc:invalidArgument`.
 | Property | Default | Description |
 |----------|---------|-------------|
 | `NClusters` | `3` | Number of clusters |
-| `Method` | `'pam'` | Any `dtwc.cluster` method |
+| `Method` | `'auto'` | Any `dtwc.cluster` method |
 | `Variant`, `Band`, `Metric`, `MissingStrategy`, `WdtwG`, `AdtwPenalty`, `SdtwGamma`, `MsmC`, `TweNu`, `TweLambda` | empty | The distance, as `dtwc.distance.dtw` takes it |
 | `MaxIter`, `NInit`, `MvMode`, `BatchSize`, `Device`, `Fallback` | empty | As the `dtwc.cluster` keys; `Device` empty is `dtwc.device()` |
 | `RandomState` | empty | Seed of the first restart (restart i uses `RandomState + i - 1`); empty is `dtwc.default_random_seed()` |
 
 ### Methods
 
-- **`fit(X)`** -- Cluster `X` (an N x L numeric matrix, one series per row, or a cell of numeric vectors): one `Problem`, `NInit` seeded restarts on one distance matrix. Returns the fitted object.
+- **`fit(X)`** -- Cluster `X` (an N x L numeric matrix, one series per row, or a cell of numeric vectors): one `Problem`; `pam` and `kmedoids` make `NInit` seeded restarts on one distance matrix, the other methods run once. Returns the fitted object.
 - **`fit_predict(X)`** -- Fit and return the cluster labels.
 - **`transform(X)`** -- The DTW distance of each series of `X` to each medoid (M x k).
 - **`predict(X)`** -- The cluster of the nearest medoid of each series of `X`.

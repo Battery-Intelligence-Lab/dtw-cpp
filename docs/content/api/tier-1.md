@@ -312,7 +312,7 @@ const dtwc::Result result = dtwc::run(config, dtwc::Data{ std::move(series), std
 | the N×N distances | `distance_matrix()`, row-major | `distance_matrix` | `distance_matrix()` |
 | write the result files | `save(dir)` | `save(dir)` | `save(dir)` |
 | the run report | `report()`: the text of `<name>_report.txt` | `report` (`None` for an `hpc` run that wrote none) | `report` |
-| plot | (plot the files `save` writes) | `plot(png="clusters_2d.png", show=True)` | `plot()` |
+| plot | (plot the files `save` writes) | `plot(png=None, show=True, ax=None)`, returning the matplotlib Axes (`pip install "dtwcpp[plot]"`) | `plot()` |
 | run details | `method()` (`auto` resolved), `iterations()`, `converged()` | `method`, `iterations`, `converged`, `summary()`, `elapsed_s`, `k`, `n_series`, `name` | `method`, `iterations`, `converged` |
 
 `score(name)` takes `silhouette` (the mean over the series), `davies_bouldin`,
@@ -395,17 +395,18 @@ disp(est.Labels); disp(est.MedoidIndices); disp(est.Inertia);
 disp(est.predict(X(1:2, :) + 0.1));
 ```
 
-The parameters are `n_clusters` (3), `method` (`"pam"`), `variant`, `band`,
+The parameters are `n_clusters` (3), `method` (`"auto"`), `variant`, `band`,
 `max_iter`, `n_init`, `wdtw_g`, `adtw_penalty`, `sdtw_gamma`, `msm_c`, `twe_nu`, `twe_lambda`,
 `mv_mode`, `missing_strategy`, `metric`, `batch_size`, `random_state`, `device` and
-`fallback`, with `cluster()`'s defaults (Python also takes `dtype`, `matrix_dtype` and `ram_limit`); MATLAB's properties are the same words in
+`fallback`, with `cluster()`'s defaults (Python also takes `dtype` and `matrix_dtype`); MATLAB's properties are the same words in
 CamelCase (`NClusters`, `Method`, ..., `RandomState`, `Device`, `Fallback`) and its fitted
-values are `Labels`, `MedoidIndices`, `Inertia` and `ClusterCenters`. `fit` runs
-`n_init` restarts on one distance matrix, restart `i` seeded `random_state + i`,
-and keeps the lowest cost. `transform` gives the distances to the fitted
+values are `Labels`, `MedoidIndices`, `Inertia` and `ClusterCenters`. Under `pam` and
+`kmedoids`, `fit` runs `n_init` restarts on one distance matrix, restart `i` seeded
+`random_state + i`, and keeps the lowest cost; the other methods, `clara` chosen by
+`auto` included, run once. `transform` gives the distances to the fitted
 medoids, `predict` the nearest one, and `score(X)` the negative total distance
 to them; none refits. Python also takes `metric="precomputed"`, where `X` is a
-distance matrix: N×N to fit, M×N to predict.
+distance matrix: N×N to fit, M×N to predict, and `method="auto"` then runs `pam`.
 
 ## Seeds
 

@@ -71,7 +71,7 @@ disp(result.medoid_indices); disp(result.total_cost); disp(dtwc.davies_bouldin(p
 | create | `Problem("name")`, `Problem("name", loader)` (a `DataLoader`) | `Problem("name", device="cpu")` | `dtwc.Problem('name', 'Device', 'cpu')` |
 | series | `set_data(Data)` | `set_data(series, names=None, ndim=None, dtype=None)` | `set_data(X, names, ndim, dtype)` (`names`: cellstr or `string` array; `dtype`: `'float64'`/`'double'` or `'float32'`/`'single'`) |
 | read | `size()`, `series(i)`, `series_name(i)`, `data()` | `size`, `series(i)`, `series_name(i)` | `size()` |
-| k | `set_n_clusters(k)`, `n_clusters()` | the same | the same |
+| k | `set_n_clusters(k)`, `n_clusters()` | `set_n_clusters(k)`, `n_clusters` (read and write) | `set_n_clusters(k)`, `n_clusters()` |
 | method of `cluster()` | `set_method(Method)`, `method()` | `set_method(Method)`, `method` | `set_method(name)` |
 | distance settings | `set_distance(core::DistanceConfig)` (`{variant (with mv_mode), metric, missing, band, ndim}`), `distance()` | `set_distance(variant=, band=, metric=, missing_strategy=, mv_mode=, wdtw_g=, ...)` | `set_distance('Variant', ..., 'Band', ..., 'MvMode', ...)` |
 | one distance setting | `set_band`, `set_variant`, `set_metric`, `set_missing_strategy` | `set_band`, `set_variant`, `set_variant_params`, `missing_strategy` | `set_band`, `set_variant(name, params...)`, `set_missing_strategy` |
@@ -90,7 +90,7 @@ old distances. The distance settings are the ones `cluster()` takes: `variant`
 `band` (the Sakoe-Chiba half-width in steps, `-1` for none), `metric` (`l1`,
 `euclidean` or `squared_euclidean`, for Standard DTW and DDTW), `missing_strategy` (`error`,
 `zero_cost`, `arow`, `interpolate`) and `mv_mode` (`dependent` or `independent`,
-for multivariate series; supported on `Problem.set_distance` and `distance.dtw` across C++, Python, and MATLAB). Multivariate series hold `ndim` values per time step,
+for multivariate series, which `Problem.set_distance` and `cdist` take; `distance.dtw` takes univariate series only). Multivariate series hold `ndim` values per time step,
 interleaved. A `Problem` computes on the CPU until its device is set; it does
 not follow the process device ([Devices](../../guides/devices/)). Note that `assign_clusters`, `calculate_medoids`, `set_result`, `print_clusters`, `set_random_seed`, and `use_mmap_distance_matrix` are available on C++/Python `Problem`; `set_metric` and `set_name` are C++ only (Python has `set_distance(metric=...)` and the `name` property), while MATLAB `Problem` exposes `set_distance`, `cluster`, `fast_pam`, `fast_clara`, and checkpoints.
 
@@ -163,7 +163,7 @@ only an empty field or NaN so.
 Tier 1's `cluster()` also weighs the memory plan) with the `Problem`'s
 settings and returns a `ClusteringResult` (MATLAB: a struct) of `labels`,
 `medoid_indices`, `total_cost`, `iterations` and `converged`; the labels and
-medoids are also kept in the `Problem` (`labels()`, `medoids()`). `set_result`
+medoids are also kept in the `Problem` (C++ `labels()`, `medoids()`; Python and MATLAB `labels`, `medoids`). `set_result`
 hands a `Problem` a clustering made elsewhere, so the scores and the result writer read it.
 `print_clusters()` prints, and `find_total_cost()`, `assign_clusters()` and
 `calculate_medoids()` are the steps of Lloyd's k-medoids. A method or score that
@@ -247,7 +247,7 @@ print(list(dtwcpp.barycenter_kmeans(prob, options).labels))
 | Soft-DTW gradient | `dtwc::soft_dtw_gradient(x, y, gamma = 1)` | `dtwcpp.soft_dtw_gradient(x, y, gamma=1.0)` | `dtwc.soft_dtw_gradient(x, y, 'Gamma', 1.0)` |
 | missing values (NaN) | `missing(x, y, ...)`, `arow(x, y, ...)`, or `missing_strategy` | `missing_strategy="zero_cost"`, `"arow"`, `"interpolate"` | `'MissingStrategy', 'zero_cost'`, ... |
 
-The keyword arguments and their defaults are `cluster()`'s distance settings.
+The keyword arguments and their defaults are `cluster()`'s distance settings, `mv_mode` aside.
 Each call checks its settings and both series first and raises `InvalidInput`
 for an empty series, a `band < -1`, a NaN or ±inf value (NaN is a missing value under a
 missing-data strategy) or a parameter outside its domain; when `0 <= band < |n - m|`

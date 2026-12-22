@@ -14,10 +14,10 @@ import dtwcpp as dc
 
 data = dc.load("DATA_PATH")
 res = dc.cluster(data, k=4)
-res.plot(png="clusters_2d.png", show=True)
+ax = res.plot(png="clusters_2d.png")   # returns the matplotlib Axes; writes a file only with png=
 ```
 
-Requires a materialized distance matrix (CPU/GPU local runs; on `hpc`, prints cluster sizes and returns `None`; raises `InvalidInput` on streamed Arrow IPC runs).
+Needs matplotlib (`pip install "dtwcpp[plot]"`). `ax=` draws on your own Axes. Requires a materialized distance matrix (CPU/GPU local runs; on `hpc`, prints cluster sizes and returns `None`; raises `InvalidInput` on streamed Arrow IPC runs).
 
 ## 2. Cluster time-series overlays with medoids
 
@@ -61,7 +61,7 @@ prob.set_n_clusters(4)
 prob.cluster()
 
 sil = np.asarray(dc.silhouette(prob))
-labels = np.asarray(prob.labels())
+labels = prob.labels
 fig, ax = plt.subplots(figsize=(8, 5))
 y0 = 0
 for c in range(int(labels.max()) + 1):

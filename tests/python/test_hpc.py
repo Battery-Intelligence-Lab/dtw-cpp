@@ -222,7 +222,7 @@ class TestJobToml:
 
     def test_the_estimator_sends_its_parameters(self, monkeypatch, tmp_path):
         """DTWClustering(device='hpc') sends every parameter, its own defaults
-        included (method pam; random_state None is seed 42), and batch_size,
+        included (method auto; random_state None is seed 42), and batch_size,
         which the positional transport refused."""
         model = dtwcpp.DTWClustering(n_clusters=2, n_init=2, variant="twe",
                                      twe_nu=0.02, batch_size=8, device="hpc")
@@ -236,7 +236,7 @@ class TestJobToml:
             "n-clusters = 2\n"
             'name = "dataset"\n'
             'device = "cpu"\n'
-            'method = "pam"\n'
+            'method = "auto"\n'
             "max-iter = 100\n"
             "n-init = 2\n"
             "batch-size = 8\n"

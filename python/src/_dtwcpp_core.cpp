@@ -84,6 +84,13 @@ nb::ndarray<nb::numpy, dtwc::index_t> index_array(const std::vector<dtwc::index_
   return adopt_as_ndarray(std::vector<dtwc::index_t>(values), { values.size() });
 }
 
+/// A computed vector as the float64 array Python gets, adopted without a copy.
+nb::ndarray<nb::numpy, double> float_array(std::vector<double> &&values)
+{
+  const size_t n = values.size();
+  return adopt_as_ndarray(std::move(values), { n });
+}
+
 /// A distance matrix as an N x N NumPy array at its stored width, float64 or float32 (matrix_dtype), row-major:
 /// `filled()`, called with the GIL released, fills the matrix where needed and returns it (packed, the upper triangle,
 /// on the heap or mapped), and the array is its expansion (io::to_full_matrix). Always a copy: a zero-copy view of a
@@ -520,7 +527,10 @@ NB_MODULE(_dtwcpp_core, m)
   nb::class_<dtwc::algorithms::BarycenterClusteringResult>(m, "BarycenterClusteringResult")
     .def(nb::init<>())
     .def_prop_ro("labels", [](const dtwc::algorithms::BarycenterClusteringResult &r) { return index_array(r.labels); }, nb::rv_policy::move)
-    .def_ro("barycenters", &dtwc::algorithms::BarycenterClusteringResult::barycenters)
+    .def_prop_ro("barycenters", [](const dtwc::algorithms::BarycenterClusteringResult &r) {
+      nb::list out;
+      for (const auto &centre : r.barycenters) out.append(float_array(std::vector<double>(centre)));
+      return out; }, "The cluster barycenters, a list of float64 arrays (copies).")
     .def_ro("total_cost", &dtwc::algorithms::BarycenterClusteringResult::total_cost)
     .def_ro("iterations", &dtwc::algorithms::BarycenterClusteringResult::iterations)
     .def_ro("converged", &dtwc::algorithms::BarycenterClusteringResult::converged);
@@ -746,9 +756,13 @@ NB_MODULE(_dtwcpp_core, m)
         "does not take.");
 
   m.def("soft_dtw_gradient", [](nb::ndarray<const double, nb::ndim<1>, nb::c_contig> x, nb::ndarray<const double, nb::ndim<1>, nb::c_contig> y, double gamma) {
-    nb::gil_scoped_release release;
-    return dtwc::soft_dtw_gradient<double>(std::span<const double>(x.data(), x.size()),
-                                           std::span<const double>(y.data(), y.size()), gamma); }, "x"_a, "y"_a, "gamma"_a = 1.0,
+    std::vector<double> gradient;
+    {
+      nb::gil_scoped_release release;
+      gradient = dtwc::soft_dtw_gradient<double>(std::span<const double>(x.data(), x.size()),
+                                                 std::span<const double>(y.data(), y.size()), gamma);
+    }
+    return float_array(std::move(gradient)); }, "x"_a, "y"_a, "gamma"_a = 1.0,
         "Compute Soft-DTW gradient w.r.t. first series x (zero-copy from numpy).\n\n"
         "NaN or +-inf in x or y raises InvalidInput.");
 
@@ -780,11 +794,11 @@ NB_MODULE(_dtwcpp_core, m)
   // Utility functions
   // =========================================================================
 
-  m.def("derivative_transform", [](const std::vector<double> &x) { return dtwc::derivative_transform<double>(x); }, "x"_a, "Compute derivative transform for DDTW.");
+  m.def("derivative_transform", [](const std::vector<double> &x) { return float_array(dtwc::derivative_transform<double>(x)); }, "x"_a, "Compute derivative transform for DDTW.");
 
   m.def("z_normalize", [](std::vector<double> x) {
     dtwc::core::z_normalize(x.data(), x.size());
-    return x; }, "x"_a, "Return z-normalized copy (zero mean, unit stddev).");
+    return float_array(std::move(x)); }, "x"_a, "Return z-normalized copy (zero mean, unit stddev).");
 
   // =========================================================================
   // Data
@@ -1054,13 +1068,13 @@ NB_MODULE(_dtwcpp_core, m)
          "[0, k). Anything else raises InvalidInput and leaves the Problem unchanged.")
     // ---- read accessors ----
     .def_prop_ro("size", &dtwc::Problem::size)
-    .def("n_clusters", &dtwc::Problem::n_clusters, "Number of clusters.")
-    .def("labels", labels_of,
-         "Cluster label of each series, an int64 array (reads clusters_ind; parity with\n"
-         "Result.labels).")
-    .def("medoids", medoids_of,
-         "Medoid series indices, an int64 array (reads centroids_ind; parity with\n"
-         "Result.medoids).")
+    .def_prop_rw("n_clusters", &dtwc::Problem::n_clusters, &dtwc::Problem::set_n_clusters, "Number of clusters, k.")
+    .def_prop_ro("labels", labels_of, nb::rv_policy::move,
+                 "Cluster label of each series, an int64 array (a copy of clusters_ind; parity\n"
+                 "with Result.labels).")
+    .def_prop_ro("medoids", medoids_of, nb::rv_policy::move,
+                 "Medoid series indices, an int64 array (a copy of centroids_ind; parity with\n"
+                 "Result.medoids).")
     .def("series", [](const dtwc::Problem &p, std::int64_t i) {
       require_index("series", "i", i, p.size());
       const auto copy = [](auto s) { return std::vector<double>(s.begin(), s.end()); };
@@ -1149,9 +1163,11 @@ NB_MODULE(_dtwcpp_core, m)
     .def("cluster", [](dtwc::Problem &p) {
       nb::gil_scoped_release release;
       return p.cluster(); },
-         "Cluster the series into n_clusters() by Problem.method (Auto: PAM on a GPU and\n"
-         "for up to 5000 series, else CLARA) and return the ClusteringResult; the labels\n"
-         "and medoids are published on the Problem too.")
+         "Cluster the series into n_clusters by Problem.method and return the\n"
+         "ClusteringResult; the labels and medoids are published on the Problem too.\n"
+         "The defaults are Method.Kmedoids (Lloyd's k-medoids) and n_clusters = 1.\n"
+         "dtwcpp.cluster() takes k and uses method 'auto' (PAM on a GPU and for up to\n"
+         "5000 series, else CLARA): set method = Method.Auto for that.")
     .def("find_total_cost", [](dtwc::Problem &p) {
       nb::gil_scoped_release release;
       return p.find_total_cost(); },
@@ -1351,8 +1367,12 @@ NB_MODULE(_dtwcpp_core, m)
   // =========================================================================
 
   m.def("dtw_barycenter", [](const dtwc::Problem &prob, const std::vector<dtwc::index_t> &indices, std::size_t target_length, std::optional<dtwc::algorithms::BarycenterOptions> options) {
-    nb::gil_scoped_release release;
-    return dtwc::algorithms::dtw_barycenter(prob, indices, target_length, options.value_or(dtwc::algorithms::BarycenterOptions{})); }, "prob"_a, "series_indices"_a, "target_length"_a, "options"_a = nb::none(), "Compute an SSG, DBA, or soft-DTW barycenter for selected series.");
+    std::vector<double> centre;
+    {
+      nb::gil_scoped_release release;
+      centre = dtwc::algorithms::dtw_barycenter(prob, indices, target_length, options.value_or(dtwc::algorithms::BarycenterOptions{}));
+    }
+    return float_array(std::move(centre)); }, "prob"_a, "series_indices"_a, "target_length"_a, "options"_a = nb::none(), "Compute an SSG, DBA, or soft-DTW barycenter for selected series.");
 
   m.def("barycenter_kmeans", [](const dtwc::Problem &prob, std::optional<dtwc::algorithms::BarycenterClusteringOptions> options) {
     nb::gil_scoped_release release;
@@ -1412,8 +1432,12 @@ NB_MODULE(_dtwcpp_core, m)
   // =========================================================================
 
   m.def("silhouette", [](dtwc::Problem &prob) {
-    nb::gil_scoped_release release;
-    return dtwc::scores::silhouette(prob); }, "prob"_a, "Compute silhouette score for each data point.");
+    std::vector<double> scores;
+    {
+      nb::gil_scoped_release release;
+      scores = dtwc::scores::silhouette(prob);
+    }
+    return float_array(std::move(scores)); }, "prob"_a, "Compute silhouette score for each data point.");
 
   m.def("davies_bouldin", [](dtwc::Problem &prob) {
     nb::gil_scoped_release release;

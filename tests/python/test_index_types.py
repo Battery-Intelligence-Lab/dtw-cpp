@@ -51,28 +51,28 @@ def test_clustering_result_and_problem_arrays_are_int64(route):
     assert result.labels.shape == (len(_X),)
     assert result.medoid_indices.shape == (3,)
     # The Problem the algorithm wrote back to, under its four spellings.
-    for name, value in (("labels()", prob.labels()), ("medoids()", prob.medoids()),
+    for name, value in (("labels", prob.labels), ("medoids", prob.medoids),
                         ("clusters_ind", prob.clusters_ind),
                         ("centroids_ind", prob.centroids_ind)):
         _assert_int64(value, f"{route} Problem.{name}")
-    np.testing.assert_array_equal(prob.labels(), result.labels)
+    np.testing.assert_array_equal(prob.labels, result.labels)
     np.testing.assert_array_equal(prob.clusters_ind, result.labels)
-    np.testing.assert_array_equal(prob.medoids(), result.medoid_indices)
+    np.testing.assert_array_equal(prob.medoids, result.medoid_indices)
     np.testing.assert_array_equal(prob.centroids_ind, result.medoid_indices)
 
 
 def test_the_arrays_are_copies_of_the_problem_state():
     prob = _problem()
     dtwcpp.fast_pam(prob, 3)
-    before = prob.labels().copy()
-    prob.labels()[:] = 99
+    before = prob.labels.copy()
+    prob.labels[:] = 99
     prob.clusters_ind[:] = 99
-    np.testing.assert_array_equal(prob.labels(), before)
+    np.testing.assert_array_equal(prob.labels, before)
 
 
 def test_problem_without_a_clustering_has_empty_int64_arrays():
     prob = _problem()
-    for value in (prob.labels(), prob.medoids(), prob.clusters_ind, prob.centroids_ind):
+    for value in (prob.labels, prob.medoids, prob.clusters_ind, prob.centroids_ind):
         _assert_int64(value, "empty")
         assert value.size == 0
 
@@ -155,7 +155,7 @@ def test_counts_past_int32_reach_cpp_and_are_judged_there(site):
 def test_counts_that_only_size_things_take_64_bits():
     prob = _problem()
     prob.set_n_clusters(_BIG)
-    assert prob.n_clusters() == _BIG
+    assert prob.n_clusters == _BIG
     with pytest.raises(dtwcpp.InvalidInput, match="k must not exceed"):
         dtwcpp.cluster(_X, k=_BIG)
 

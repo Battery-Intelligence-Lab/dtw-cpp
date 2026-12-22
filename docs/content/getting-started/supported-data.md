@@ -74,7 +74,9 @@ top-level column that is Float32/Float64, or a list of them, decides:
   order, as a CSV row is read; string columns are not values. Any other column
   among them (an integer id, say) is an error naming it: drop it with
   `--skip-cols`, or read one column with `--column`.
-  `dtwcpp.io.save_dataset_parquet` writes this layout (a column per time step).
+  `dtwcpp.io.save_dataset_parquet` writes this layout (a column per time step, and
+  the series names in a `name` column); ragged series, and series of one value, it
+  writes as a list column.
 - **The file's only Float32/Float64 column** (scalar): all its rows form one
   time series, named by the file. The rows are not independent clustering
   points; a folder of such files holds one series per file.
@@ -194,7 +196,8 @@ as they are. `dtwcpp.cluster`, `dtwcpp.DTWClustering` (`fit`, `predict`,
 lists (series of any lengths), a pandas DataFrame (one series per row, named by
 its index) and an Arrow array or stream (pyarrow, polars: one series per list
 element, named as the Arrow reader names them); other inputs are named by their
-ordinals. Complex values are an error, never cast to their real part:
+ordinals. A masked entry of a NumPy masked array is read as NaN, that is, as a
+missing value. Complex values are an error, never cast to their real part:
 
 ```python
 import numpy as np

@@ -8,7 +8,7 @@ Demonstrates:
   - Loading Arrow IPC data for clustering
   - Float32 vs float64 precision comparison
 
-Requires: pyarrow  (uv add pyarrow)
+Requires: pyarrow  (pip install "dtwcpp[parquet]")
 @author Volkan Kumtepeli
 @date 08 Apr 2026
 """
@@ -38,10 +38,10 @@ with tempfile.TemporaryDirectory() as tmp:
           f"({parquet_path.stat().st_size / 1024:.1f} KB)")
 
     # --- 2. Round-trip check via load_dataset_parquet ---
-    X_loaded, col_names = load_dataset_parquet(parquet_path)
+    X_loaded, names = load_dataset_parquet(parquet_path)
     assert X_loaded.shape == X.shape, "Shape mismatch after Parquet round-trip"
     np.testing.assert_allclose(X_loaded, X, rtol=1e-12)
-    print(f"Parquet round-trip OK: shape={X_loaded.shape}, columns={col_names[:3]}...")
+    print(f"Parquet round-trip OK: shape={X_loaded.shape}, names={names[:3]}...")
     print()
 
     # --- 3. Convert Parquet -> Arrow IPC with dtwc-convert ---

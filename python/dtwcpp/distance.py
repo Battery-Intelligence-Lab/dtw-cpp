@@ -126,7 +126,7 @@ def cdist(
     numpy.ndarray of shape ``(n_X, n_Y)``
     """
     import dtwcpp
-    from dtwcpp._api import _validate_config_values
+    from dtwcpp._api import _set_key, _validate_config_values
 
     def _require_number(val, name):
         if isinstance(val, (bool, np.bool_)) or not isinstance(val, (int, float, np.integer, np.floating)):
@@ -143,7 +143,7 @@ def cdist(
     cfg = dtwcpp._dtwcpp_core.Config()
     cfg.n_clusters = 1
     cfg.variant = variant
-    cfg.band = int(band)
+    _set_key(cfg, "band", band)
     cfg.metric = metric
     cfg.missing_strategy = missing_strategy
     cfg.mv_mode = mv_mode

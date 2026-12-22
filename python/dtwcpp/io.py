@@ -13,6 +13,8 @@ Supported formats:
 - Parquet: requires pyarrow (the ``parquet`` extra)
 - HDF5: requires h5py (optional)
 
+In every writer ``names`` holds one name per series.
+
 HDF5 layout::
 
     /series     -- (N, L) float64 dataset, gzip-compressed
@@ -33,6 +35,8 @@ from typing import Any
 
 import numpy as np
 
+from dtwcpp._api import _unmasked
+
 
 # ---------------------------------------------------------------------------
 # Optional dependencies
@@ -44,7 +48,7 @@ def _import_h5py():
         import h5py
     except ImportError:
         raise ImportError(
-            "h5py is required for HDF5 I/O.  Install it with:  uv add h5py"
+            'h5py is required for HDF5 I/O.  Install it with:  pip install "dtwcpp[hdf5]"'
         ) from None
     return h5py
 
@@ -56,7 +60,7 @@ def _import_pyarrow():
         import pyarrow.parquet as pq
     except ImportError:
         raise ImportError(
-            "pyarrow is required for Parquet I/O.  Install it with:  uv add pyarrow"
+            'pyarrow is required for Parquet I/O.  Install it with:  pip install "dtwcpp[parquet]"'
         ) from None
     return pa, pq
 
@@ -218,6 +222,7 @@ def _normalize_series_input(
     if isinstance(data, (str, bytes, bytearray, os.PathLike)):
         raise TypeError("data must be a 2-D array or a sequence of 1-D series, not a path or string.")
 
+    data = _unmasked(data)
     if isinstance(data, np.ndarray):
         if data.ndim != 2:
             raise ValueError(f"Expected a 2-D array of series, got {data.ndim}-D shape {data.shape}.")
@@ -230,7 +235,7 @@ def _normalize_series_input(
         for i, row in enumerate(data):
             if isinstance(row, (str, bytes, bytearray, os.PathLike)):
                 raise TypeError(f"Series {i} must be numeric, not {type(row).__name__}.")
-            arr = np.asarray(row)
+            arr = np.asarray(_unmasked(row))
             if arr.dtype.kind == "c":
                 raise TypeError("Complex series are not supported.")
             if arr.ndim != 1:
@@ -253,6 +258,18 @@ def _normalize_series_input(
     return np.asarray(arr, dtype=np.float64), False
 
 
+def _series_names(names, n_series):
+    """``names`` as a list of str, one per series (None: no names)."""
+    if names is None:
+        return None
+    if isinstance(names, (str, bytes)):
+        raise TypeError("names must be a sequence of series names, not one string.")
+    names = [str(name) for name in names]
+    if len(names) != n_series:
+        raise ValueError(f"names must give one name per series: {n_series} series, {len(names)} names.")
+    return names
+
+
 def save_dataset_csv(
     data: np.ndarray | Sequence[Any],
     path: str | Path,
@@ -269,53 +286,76 @@ def save_dataset_csv(
     path : str or Path
         Destination file path.
     names : list[str], optional
-        Series names, written as one comma-joined first row; the file has no
-        name column, and the row is not checked against N or L. Without names
+        One name per series, written as a first row with every field quoted (a
+        name holds no line break); the file has no name column. Without names
         the file holds the numbers only. :func:`load_dataset_csv` returns the
         row as ``names``; :func:`dtwcpp.load` and ``dtwc_cl`` reject it unless
         told to skip it (``skip_rows=1``, ``--skip-rows 1``), and then take
-        no names from it.
+        no names from it. The file is UTF-8.
+
+    Raises
+    ------
+    ValueError
+        If *names* does not give one name per series, or a name holds a line break.
     """
     normalized, is_ragged = _normalize_series_input(data)
-    path = Path(path)
-    header = ",".join(names) if names else ""
-    if not is_ragged:
-        np.savetxt(path, normalized, delimiter=",", header=header, comments="")
-        return
-    with open(path, "w", encoding="utf-8", newline="") as f:
-        if header:
-            f.write(header + "\n")
+    names = _series_names(names, len(normalized))
+    if names is not None and any("\n" in name or "\r" in name for name in names):
+        raise ValueError("a series name in a CSV header cannot hold a line break.")
+    with open(Path(path), "w", encoding="utf-8", newline="") as f:
+        if names is not None:
+            csv.writer(f, quoting=csv.QUOTE_ALL, lineterminator="\n").writerow(names)
+        if not is_ragged:
+            np.savetxt(f, normalized, delimiter=",")
+            return
         for row in normalized:
             f.write(",".join(f"{float(v):.18e}" for v in row) + "\n")
 
 
-def load_dataset_csv(path: str | Path) -> tuple[np.ndarray | list[np.ndarray], list[str]]:
-    """Load a time-series dataset from CSV.
+def _is_number(field):
+    try:
+        float(field)
+    except ValueError:
+        return False
+    return "_" not in field  # float() reads "1_0"; the C++ reader does not
 
-    Expects an optional header row followed by numeric rows. Only the header
-    detection is done here; the numeric rows are parsed by the C++ reader that
-    dtwc_cl and :func:`dtwcpp.load` use.
+
+def load_dataset_csv(path: str | Path) -> tuple[np.ndarray | list[np.ndarray], list[str]]:
+    """Load a time-series dataset from a UTF-8 CSV file.
+
+    Expects an optional header row followed by numeric rows. Line 1 is a header
+    if it holds a double quote or no field of it is a number (``nan`` and
+    ``inf`` are numbers), and data if every field is one; any other line 1,
+    such as ``1,NA,3``, raises ``ValueError``. Numeric column names written
+    without quotes therefore read as a series. Only the header detection is
+    done here; the numeric rows are parsed by the C++ reader that dtwc_cl and
+    :func:`dtwcpp.load` use.
 
     Returns
     -------
     data : np.ndarray or list of np.ndarray
         (N, L) float64 array; a list of N float64 arrays when the series differ in length.
     names : list[str]
-        Column names from the header (empty list if no header).
+        Series names from the header (empty list if no header).
     """
     path = Path(path)
     delim = "\t" if path.suffix.lower() in (".tsv", ".txt") else ","
     # utf-8-sig drops a byte-order mark (Excel's "CSV UTF-8"), which otherwise
     # made the first data row look like a header and dropped the first series.
     with open(path, newline="", encoding="utf-8-sig") as f:
-        first_row = next(csv.reader(f, delimiter=delim), [])
+        line = f.readline()
+    first_row = next(csv.reader([line], delimiter=delim), [])
 
-    try:
-        [float(value) for value in first_row]
-    except ValueError:
+    numbers = [_is_number(value) for value in first_row]
+    if '"' in line or (first_row and not any(numbers)):
         names_out, skip_rows = first_row, 1
-    else:
+    elif all(numbers):
         names_out, skip_rows = [], 0
+    else:
+        raise ValueError(
+            f"load_dataset_csv: line 1 of '{path}' mixes numbers and other text, so it is neither a header "
+            "nor a series. If it is a header, quote its fields; if it is a series, correct its values "
+            "(a missing value is written nan).")
 
     from dtwcpp import _dtwcpp_core
     data = _dtwcpp_core._read_data(str(path), 0, skip_rows, delim)
@@ -345,7 +385,7 @@ def save_dataset_hdf5(
     path : str or Path
         Destination ``.h5`` file.
     names : list[str], optional
-        Series names stored in ``/names``.
+        One name per series, stored in ``/names``.
     distance_matrix : np.ndarray, optional
         (N, N) pairwise distance matrix stored in ``/distmat``.
     metadata : dict, optional
@@ -355,9 +395,12 @@ def save_dataset_hdf5(
     ------
     ImportError
         If *h5py* is not installed.
+    ValueError
+        If *names* does not give one name per series.
     """
     h5py = _import_h5py()
     normalized, is_ragged = _normalize_series_input(data)
+    names = _series_names(names, len(normalized))
     distmat_arr = None if distance_matrix is None else np.asarray(distance_matrix, dtype=np.float64)
 
     path = Path(path)
@@ -390,7 +433,8 @@ def load_dataset_hdf5(path: str | Path) -> dict[str, Any]:
     Returns
     -------
     dict
-        Keys: ``series`` (ndarray), ``names`` (list[str] or None),
+        Keys: ``series`` (ndarray; a list of 1-D arrays when stored ragged),
+        ``names`` (list[str] or None),
         ``distmat`` (ndarray or None), ``metadata`` (dict).
 
     Raises
@@ -403,6 +447,8 @@ def load_dataset_hdf5(path: str | Path) -> dict[str, Any]:
     path = Path(path)
     with h5py.File(path, "r") as f:
         series = f["series"][:]
+        if series.dtype == object:  # ragged: an object array is no series input
+            series = list(series)
         names = f["names"][:] if "names" in f else None
         return {
             "series": series,
@@ -425,9 +471,10 @@ def save_dataset_parquet(
 ) -> None:
     """Save a time-series dataset (rectangular or ragged) to Parquet (Snappy-compressed).
 
-    Rectangular inputs write one column per time step (``t0, t1, ...`` or
-    *names*). Ragged inputs write a ``sequence`` ``large_list<float64>``
-    column (and an optional ``name`` column).
+    Rectangular inputs write one column per time step (``t0, t1, ...``). Ragged
+    inputs, and series of one value (which one column per step would read back
+    as a single series), write a ``sequence`` ``large_list<float64>`` column.
+    *names* go in a ``name`` string column beside them.
 
     Parameters
     ----------
@@ -436,42 +483,46 @@ def save_dataset_parquet(
     path : str or Path
         Destination ``.parquet`` file.
     names : list[str], optional
-        Column names for rectangular inputs (default: ``t0, t1, ...``) or
-        series names for ragged inputs.
+        One name per series.
 
     Raises
     ------
     ImportError
         If *pyarrow* is not installed.
     ValueError
-        If *names* does not give one distinct name per column (rectangular) or
-        per series (ragged).
+        If *names* does not give one name per series.
     """
     pa, pq = _import_pyarrow()
     normalized, is_ragged = _normalize_series_input(data)
+    names = _series_names(names, len(normalized))
 
-    path = Path(path)
-    if is_ragged:
-        cols: dict[str, Any] = {
+    if is_ragged or normalized.shape[1] == 1:
+        columns: dict[str, Any] = {
             "sequence": pa.array([row.tolist() for row in normalized], type=pa.large_list(pa.float64()))
         }
-        if names is not None:
-            if len(names) != len(normalized):
-                raise ValueError(
-                    f"names length ({len(names)}) must match number of ragged series ({len(normalized)})."
-                )
-            cols["name"] = pa.array([str(n) for n in names], type=pa.string())
-        table = pa.table(cols)
     else:
-        n_cols = normalized.shape[1]
-        if names is not None and (len(names) != n_cols or len(set(names)) != n_cols):
-            raise ValueError(
-                f"names must be {n_cols} distinct column names, one per time step; got {len(names)} "
-                f"({len(set(names))} distinct)."
-            )
-        columns = list(names) if names is not None else [f"t{i}" for i in range(n_cols)]
-        table = pa.table([normalized[:, i] for i in range(n_cols)], names=columns)
-    pq.write_table(table, str(path), compression="snappy")
+        columns = {f"t{i}": normalized[:, i] for i in range(normalized.shape[1])}
+    if names is not None:
+        columns["name"] = pa.array(names, type=pa.string())
+    pq.write_table(pa.table(columns), str(Path(path)), compression="snappy")
+
+
+def _is_string(pa, kind):
+    if pa.types.is_dictionary(kind):  # a pandas categorical
+        kind = kind.value_type
+    return pa.types.is_string(kind) or pa.types.is_large_string(kind)
+
+
+def _names_and_samples(pa, schema, name_column=None):
+    """The column that names a Parquet file's rows (``name_column``, else the first string column, as
+    :func:`dtwcpp.load` takes it, else None) and the columns that hold samples: string columns and a pandas
+    index aside."""
+    not_samples = [f.name for f in schema if _is_string(pa, f.type)]
+    if name_column is None:
+        name_column = next(iter(not_samples), None)
+    index = (schema.pandas_metadata or {}).get("index_columns", [])  # a RangeIndex is a dict, and no column
+    not_samples += [name_column, *(column for column in index if isinstance(column, str))]
+    return name_column, [f.name for f in schema if f.name not in not_samples]
 
 
 def load_dataset_parquet(
@@ -484,8 +535,9 @@ def load_dataset_parquet(
     Two layouts are supported:
 
     1. **Columnar (rectangular)** — each column is one time step, each row one
-       series. Returns ``(ndarray of shape (N, L), list[str] column names)``.
-       This is the format written by :func:`save_dataset_parquet`.
+       series; string columns and a pandas index are not data. Returns
+       ``(ndarray of shape (N, L), list[str] series names)``. This is the format
+       written by :func:`save_dataset_parquet`.
     2. **List-column (ragged)** — one column of type ``list<float>`` or
        ``large_list<float>`` holds one variable-length series per row. This is
        what Polars writes when you store a Series-of-arrays. Returns
@@ -500,9 +552,10 @@ def load_dataset_parquet(
         auto-detected as the first list / large-list column in the schema.
         Ignored for layout 1.
     name_column :
-        Name of a column to use for series names in layout 2 (e.g. ``"id"`` or
-        ``"ride_number"``). If ``None``, names are generated as
-        ``series_0, series_1, ...``. Ignored for layout 1.
+        Name of the column that holds the series names (e.g. ``"id"`` or
+        ``"ride_number"``). If ``None``, the file's first string column, as
+        :func:`dtwcpp.load`; without one, and for a null name,
+        ``series_0, series_1, ...``.
 
     Returns
     -------
@@ -510,14 +563,15 @@ def load_dataset_parquet(
         Layout 1: ``(N, L)`` float64 array. Layout 2: list of N float64 arrays
         with potentially different lengths.
     names : list[str]
-        Column names (layout 1) or series names (layout 2).
+        Series names.
 
     Raises
     ------
     ImportError
         If *pyarrow* is not installed.
     ValueError
-        If ``column`` is given but does not exist or is not a list type.
+        If ``column`` is given but does not exist or is not a list type, or
+        ``name_column`` does not exist.
     """
     pa, pq = _import_pyarrow()
 
@@ -527,6 +581,12 @@ def load_dataset_parquet(
 
     def is_list(kind):
         return pa.types.is_list(kind) or pa.types.is_large_list(kind)
+
+    if name_column is not None and schema.get_field_index(name_column) < 0:
+        raise ValueError(f"name_column '{name_column}' not found in Parquet schema: {schema.names}")
+    name_column, samples = _names_and_samples(pa, schema, name_column)
+    labels = [None] * table.num_rows if name_column is None else table.column(name_column).to_pylist()
+    names_out = [f"series_{i}" if label is None else str(label) for i, label in enumerate(labels)]
 
     list_col_idx: int | None = None
     if column is not None:
@@ -550,17 +610,9 @@ def load_dataset_parquet(
         if any(s is None for s in col):
             raise ValueError(f"Column '{schema.field(list_col_idx).name}' holds a NULL series.")
         series = [np.asarray(s, dtype=np.float64) for s in col]
-        if name_column is not None:
-            if schema.get_field_index(name_column) < 0:
-                raise ValueError(
-                    f"name_column '{name_column}' not found in Parquet schema: "
-                    f"{schema.names}"
-                )
-            names_out = [str(x) for x in table.column(name_column).to_pylist()]
-        else:
-            names_out = [f"series_{i}" for i in range(len(series))]
         return series, names_out
 
-    names_out = table.column_names
-    data = np.column_stack([table.column(c).to_numpy() for c in names_out]).astype(np.float64, copy=False)
+    if not samples:
+        raise ValueError(f"no column of '{path}' holds samples; it has {schema.names}.")
+    data = np.column_stack([table.column(c).to_numpy() for c in samples]).astype(np.float64, copy=False)
     return data, names_out

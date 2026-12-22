@@ -17,7 +17,6 @@ import pytest
 
 _EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "python"
 _NEEDS = {"08_parquet_io.py": "pyarrow", "09_device_clustering.py": "matplotlib"}
-_ARGS = {"09_device_clustering.py": ["cpu"]}  # its default device is the GPU; hpc needs a cluster
 
 
 @pytest.mark.parametrize("example", sorted(path.name for path in _EXAMPLES.glob("*.py")))
@@ -27,7 +26,7 @@ def test_example_runs(example, tmp_path):
         pytest.skip(f"{example} needs {needed}, which is not installed")
     env = dict(os.environ, MPLBACKEND="Agg", PYTHONUTF8="1",
                TMPDIR=str(tmp_path), TEMP=str(tmp_path), TMP=str(tmp_path))
-    run = subprocess.run([sys.executable, str(_EXAMPLES / example), *_ARGS.get(example, [])],
+    run = subprocess.run([sys.executable, str(_EXAMPLES / example)],
                          cwd=tmp_path, env=env, capture_output=True, text=True,
                          encoding="utf-8", errors="replace", timeout=600)
     assert run.returncode == 0, run.stdout + run.stderr

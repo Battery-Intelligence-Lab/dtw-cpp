@@ -44,5 +44,5 @@ class TestFastPamMaxIter:
         prob.set_n_clusters(2)
         with pytest.raises(dtwcpp.InvalidInput, match=rf"fast_pam: max_iter .*got {bad}(?![0-9])"):
             dtwcpp.fast_pam(prob, 3, bad)
-        assert list(prob.labels()) == []
-        assert prob.n_clusters() == 2
+        assert list(prob.labels) == []
+        assert prob.n_clusters == 2

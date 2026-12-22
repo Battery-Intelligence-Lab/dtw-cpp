@@ -44,7 +44,7 @@ def cluster(prob):
                           f"imported ({error}): reinstall dtwcpp. Method 'lrcore' is exact without it.") from None
 
     n = int(prob.size)
-    k = int(prob.n_clusters())
+    k = int(prob.n_clusters)
     settings = prob.mip_settings
     _dtwcpp_core._validate_mip(prob)
 

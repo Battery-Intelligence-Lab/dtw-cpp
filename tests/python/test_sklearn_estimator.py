@@ -5,6 +5,9 @@
 """DTWClustering: the scikit-learn contract (raw series and metric="precomputed"),
 and the distance it fits and predicts with, against a Problem configured alike."""
 
+import os
+import subprocess
+import sys
 import numpy as np
 import pytest
 
@@ -435,7 +438,6 @@ def test_precomputed_raises_invalid_input_and_rng_precision_params():
         random_state=np.random.RandomState(7),
         dtype="float32",
         matrix_dtype="float32",
-        ram_limit="64M",
     ).fit(series)
     assert len(est.labels_) == 4
 
@@ -487,3 +489,37 @@ def test_multivariate_fit_transform_predict_and_score(mv_mode):
     # Channel mismatch raises ValueError
     with pytest.raises(ValueError, match="channels|ndim"):
         est.transform(np.zeros((2, 5, 3)))
+
+
+def test_method_defaults_to_auto_and_a_precomputed_matrix_runs_pam():
+    model = DTWClustering(n_clusters=2)
+    assert model.method == "auto" and model.dtype is None and "ram_limit" not in model.get_params()
+    D = dtwcpp.compute_distance_matrix(SQUARED_FIXTURE)
+    auto = DTWClustering(n_clusters=2, metric="precomputed").fit(D)
+    pam = DTWClustering(n_clusters=2, method="pam", metric="precomputed").fit(D)
+    np.testing.assert_array_equal(auto.medoid_indices_, pam.medoid_indices_)
+    assert auto.method == "auto"  # the parameter is not rewritten
+
+
+def test_a_float32_dataset_is_fitted_in_its_own_precision():
+    data = dtwcpp.load(np.array([[0.0, 1.0], [0.0, 2.0], [9.0, 9.0]]), dtype="float32")
+    assert len(DTWClustering(n_clusters=2).fit(data).labels_) == 3
+    with pytest.raises(dtwcpp.InvalidInput, match="dtype"):
+        DTWClustering(n_clusters=2, dtype="float64").fit(data)
+
+
+def test_a_univariate_fit_refuses_a_multivariate_query():
+    model = DTWClustering(n_clusters=2).fit(np.arange(40.0).reshape(4, 10))
+    query = dtwcpp.load(np.zeros((4, 5, 2)), ndim=2)  # 5 steps of 2 channels: 10 values flattened
+    for q in (query, query.as_data()):
+        with pytest.raises(ValueError, match="2 channels"):
+            model.predict(q)
+
+
+def test_the_not_fitted_error_without_sklearn_has_its_bases():
+    code = ("import sys; sys.modules['sklearn'] = None\n"
+            "from dtwcpp._clustering import NotFittedError\n"
+            "assert issubclass(NotFittedError, ValueError) and issubclass(NotFittedError, AttributeError)\n")
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in sys.path if p))
+    run = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=60)
+    assert run.returncode == 0, run.stderr

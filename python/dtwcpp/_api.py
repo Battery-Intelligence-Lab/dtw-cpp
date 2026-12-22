@@ -22,6 +22,7 @@
 """
 
 import os
+import threading
 import time
 
 import numpy as np
@@ -39,10 +40,29 @@ _FORMS = ("series go in as a 2-D array (one series per row), a list of 1-D serie
           "(any lengths), a pandas DataFrame or an Arrow array")
 
 
+# The C++ dtwc::Result fills its distance matrix on first use, unguarded, and the binding releases the
+# GIL: one lock for every Result, at module level so that a Result without a C++ handle stays picklable.
+_RESULT_LOCK = threading.Lock()
+
+
+def _multivariate(what):
+    return (f"{_FORMS}; got {what}. For multivariate series of shape (n_series, n_timesteps, n_channels) "
+            "pass dtwcpp.load(X, ndim=X.shape[2])")
+
+
+def _unmasked(values):
+    """A masked array as float64 with its masked entries NaN (missing values, for the missing-data
+    strategy to judge): np.asarray drops the mask. Anything else, complex values included, as it is."""
+    if np.ma.isMaskedArray(values) and values.dtype.kind != "c":
+        return np.ma.filled(values.astype(np.float64), np.nan)
+    return values
+
+
 def _float64(values):
     """``values`` as float64, refusing complex values: numpy casts a complex
-    array to its real part with only a ComplexWarning. A None in a list reads as NaN."""
-    values = np.asarray(values)  # through __array__: no copy, no array function
+    array to its real part with only a ComplexWarning. A None in a list and a masked
+    entry read as NaN."""
+    values = np.asarray(_unmasked(values))  # through __array__: no copy, no array function
     if values.dtype.kind == "c":
         raise _NotSeries("Complex data not supported: " + _FORMS + " of real numbers.")
     return np.asarray(values, dtype=np.float64)
@@ -56,15 +76,15 @@ def _preprocess_table_source(source):
         return source, None, True
     if type(source).__module__.startswith("scipy.sparse"):
         raise TypeError("Sparse input is not supported; provide a dense array.")
-    return source, None, False
+    return _unmasked(source), None, False
 
 
 def _series(source, skip_rows=0):
     """Already-read series as C++ takes them: one 1-D float64 array per series,
     and their names. The conversion behind _to_data and DTWClustering.transform.
 
-    A 2-D array holds one series per row and a list or tuple one per element, of
-    any lengths; both are named by their ordinals. The ``skip_rows`` leading series
+    A 2-D array, or a 3-D one with one channel, holds one series per row, and a
+    list or tuple one per element, of any lengths; both are named by their ordinals. The ``skip_rows`` leading series
     a :class:`Dataset` drops go first, unread, and the ordinals count from 0 after
     them, as C++ ``dtwc::load`` treats series in memory. A pandas DataFrame holds one
     series per row, named by its index (read through ``to_numpy``: pandas is not
@@ -83,6 +103,10 @@ def _series(source, skip_rows=0):
     if isinstance(source, (list, tuple)):
         rows = [_float64(row) for row in source[skip_rows:]]
         for i, row in enumerate(rows):
+            if row.ndim == 2:  # load takes no list of 2-D series: each goes in flattened, step by step
+                raise _NotSeries(f"{_FORMS}; got a list whose element {i} is 2-D. For multivariate series of "
+                                 "shape (n_timesteps, n_channels) pass "
+                                 "dtwcpp.load([x.ravel() for x in X], ndim=X[0].shape[1])")
             if row.ndim != 1:
                 raise _NotSeries(f"{_FORMS}; got a list whose element {i} is {row.ndim}-D.")
             if row.size == 0:
@@ -91,6 +115,10 @@ def _series(source, skip_rows=0):
         array = np.asarray(source)
         if array.ndim == 0:
             raise _NotSeries(f"Unsupported input type {type(source).__name__}: {_FORMS}.")
+        if array.ndim == 3:
+            if array.shape[2] != 1:
+                raise _NotSeries(_multivariate(f"a 3-D array of shape {array.shape}"))
+            array = array[:, :, 0]
         if array.ndim != 2:  # "Reshape your data", as scikit-learn's checks expect
             raise _NotSeries(f"{_FORMS}; got a {array.ndim}-D array of shape {array.shape}. "
                              "Reshape your data to (n_series, n_timesteps).")
@@ -160,11 +188,13 @@ def _to_data(source, *, skip_rows=0, skip_cols=0, names=None, ndim=None, dtype=N
         raise _NotSeries("Complex data not supported: " + _FORMS + " of real numbers.")
     if array.ndim == 0:
         raise _NotSeries(f"Unsupported input type {type(source).__name__}: {_FORMS}.")
-    if eff_ndim > 1 and array.ndim == 3:
+    if array.ndim == 3 and (eff_ndim > 1 or array.shape[2] == 1):
         if array.shape[2] != eff_ndim:
             raise InvalidInput(
                 f"3-D multivariate array shape[2] ({array.shape[2]}) must match ndim ({eff_ndim})."
             )
+    elif array.ndim == 3:
+        raise _NotSeries(_multivariate(f"a 3-D array of shape {array.shape}"))
     elif array.ndim != 2:
         raise _NotSeries(
             f"{_FORMS}; got a {array.ndim}-D array of shape {array.shape}. "
@@ -429,7 +459,9 @@ class Result:
         local matrix and stays ``None``.
         """
         if self._distance_matrix is None and self._result is not None:
-            self._distance_matrix = self._result._distance_matrix()
+            with _RESULT_LOCK:
+                if self._distance_matrix is None:  # another thread may have read it meanwhile
+                    self._distance_matrix = self._result._distance_matrix()
         return self._distance_matrix
 
     def summary(self):
@@ -445,7 +477,9 @@ class Result:
         raises :class:`dtwcpp.InvalidInput`, as does a streamed run, which
         holds no series.
         """
-        return self._clustered().score(name)
+        result = self._clustered()
+        with _RESULT_LOCK:
+            return result.score(name)
 
     def save(self, directory):
         """Write the result files into ``directory`` as C++ ``Result::save``
@@ -479,25 +513,34 @@ class Result:
             raise InvalidInput(
                 "save: this hpc result holds the labels only; dtwc_cl wrote the "
                 "result files on the cluster.")
-        self._result.save(os.fspath(directory))
+        with _RESULT_LOCK:
+            self._result.save(os.fspath(directory))
         return directory
 
-    def plot(self, png="clusters_2d.png", show=True):
+    def plot(self, png=None, show=True, ax=None):
         """Classical-MDS 2D scatter of the distance matrix, coloured by cluster
         (Torgerson 1952, doi:10.1007/BF02288916; Gower 1966, doi:10.1093/biomet/53.3-4.325).
 
-        Pass ``png=None`` to skip writing a PNG file.
-        Needs a local distance matrix (cpu/gpu runs). On an hpc run only labels
-        come back, so this prints the cluster sizes and returns ``None``.
+        Returns the matplotlib Axes it drew on: ``ax``, or a new figure's. The figure is
+        written to a file only when ``png`` names one. ``show=True`` shows it where
+        the matplotlib backend can; a new figure that is not shown is closed
+        (``ax.figure.savefig`` still writes it), so pass your own ``ax`` to keep one open.
+        Needs matplotlib (``pip install "dtwcpp[plot]"``) and a local distance
+        matrix (cpu/gpu runs). On an hpc run only labels come back, so this prints
+        the cluster sizes and returns ``None``.
         """
-        if self.distance_matrix is None:
+        if self._result is None:
             sizes = np.bincount(self.labels).tolist()
             print(f"no local distance matrix to plot ({self.device} run); "
                   f"labels in result.labels, cluster sizes={sizes}")
             return None
 
-        import matplotlib
-        import matplotlib.pyplot as plt
+        try:
+            import matplotlib
+            import matplotlib.pyplot as plt
+        except ImportError as error:
+            raise ImportError(
+                f'Result.plot needs matplotlib ({error}): pip install "dtwcpp[plot]"') from None
 
         D = np.asarray(self.distance_matrix, dtype=float)
         n = D.shape[0]
@@ -513,7 +556,10 @@ class Result:
             top = np.argsort(w)[::-1][:2]                  # top-2 eigenpairs
             XY = V[:, top] * np.sqrt(np.maximum(w[top], 0.0))
 
-        fig, ax = plt.subplots(figsize=(6, 5))
+        own = ax is None
+        if own:
+            _, ax = plt.subplots(figsize=(6, 5))
+        fig = ax.figure.figure  # the root figure, also of an Axes in a SubFigure
         ax.scatter(XY[:, 0], XY[:, 1], c=self.labels, cmap="tab10", s=45,
                    edgecolor="white", linewidth=0.5)
         if self.medoids is not None:
@@ -522,15 +568,19 @@ class Result:
             ax.legend(loc="best")
         ax.set_title(f"DTW k-medoids  (device={self.device}, {n} series)")
         ax.set_xlabel("MDS-1"); ax.set_ylabel("MDS-2")
-        fig.tight_layout()
-        if png is not None:
-            fig.savefig(png, dpi=130)
-            print(f"plot saved -> {png}")
-        if show and "agg" not in matplotlib.get_backend().lower():
-            plt.show()
-        else:
-            plt.close(fig)  # not shown: return png (or None) without leaking figures
-        return png
+        if own:
+            fig.tight_layout()
+        shown = show and "agg" not in matplotlib.get_backend().lower()
+        try:
+            if png is not None:
+                fig.savefig(png, dpi=130)
+                print(f"plot saved -> {png}")
+            if shown:
+                plt.show()
+        finally:
+            if own and not shown:
+                plt.close(fig)  # a figure made here and not shown is not left open
+        return ax
 
     def __repr__(self):
         cost_str = f"{self.cost:.6g}" if self.cost is not None else "None"
@@ -569,7 +619,14 @@ def _set_key(config, key, value, name=None):
         kind, ok = "a string", isinstance(value, str)
     if not ok:
         raise TypeError(f"{name or key} must be {kind}, got {type(value).__name__}")
-    setattr(config, key, value)
+    try:
+        setattr(config, key, value)
+    except TypeError:  # the field's C++ integer type does not hold the value
+        if not isinstance(value, int):
+            raise
+        why = ("is too large for this setting" if value > 0
+               else "is below the smallest value this setting takes")
+        raise InvalidInput(f"{name or key}={value} {why}.") from None
 
 
 def _config(k, keys):

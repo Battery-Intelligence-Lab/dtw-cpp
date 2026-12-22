@@ -94,7 +94,7 @@ settings -> data -> Problem -> clustering algorithm -> scores / outputs
 | Pairwise distance | none (the variant flags set a clustering's distance) | `dtwc::distance::dtw` | `dtwcpp.distance.dtw` | `dtwc.distance.dtw` |
 | Cross-collection distance | none | `dtwc::cdist` / `dtwc::cdist_f32` | `dtwcpp.cdist(X, Y=None, ...)` | `dtwc.cdist` / `dtwc.distance.cdist` |
 | Soft-DTW gradient | none | `dtwc::soft_dtw_gradient` | `dtwcpp.soft_dtw_gradient` | `dtwc.soft_dtw_gradient` |
-| FastPAM entry point | `--method pam` | `dtwc::fast_pam(prob, ...)` | `dtwcpp.fast_pam(prob, ...)` or `DTWClustering.fit()` | `dtwc.fast_pam(prob, ...)` or `DTWClustering.fit()` |
+| FastPAM entry point | `--method pam` | `dtwc::fast_pam(prob, ...)` | `dtwcpp.fast_pam(prob, ...)` or `DTWClustering(method="pam")` | `dtwc.fast_pam(prob, ...)` or `DTWClustering('Method', 'pam')` |
 | OneBatchPAM | `--method onebatch` | `dtwc::algorithms::one_batch_pam` | `dtwcpp.one_batch_pam` | `dtwc.cluster(..., 'Method', 'onebatch')` |
 | LR-core exact solver | `--method lrcore` | `Problem::set_method(Method::LRCore)` / `LR_core_clustering` | `dtwcpp.cluster(..., method="lrcore")` / `Method.LRCore` | `dtwc.cluster(..., 'Method', 'lrcore')` |
 | TADPole density peaks | `--method tadpole --dc` | `dtwc::algorithms::tadpole` | `dtwcpp.cluster(..., method="tadpole")` | `dtwc.cluster(..., 'Method', 'tadpole')` |

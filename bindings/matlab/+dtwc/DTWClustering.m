@@ -10,14 +10,14 @@ classdef DTWClustering
 %
 %   fit hands C++ one dtwc.Problem, set up from these properties as
 %   dtwc.cluster's keys set up its run (dtwc::apply), and clustered through
-%   the Problem, in RAM: Problem.cluster runs Method and its NInit seeded
-%   restarts on one distance matrix. predict, transform and score read the
-%   fitted medoids; nothing is refitted.
+%   the Problem, in RAM: Problem.cluster runs Method, 'pam' and 'kmedoids'
+%   with NInit seeded restarts on one distance matrix, the others once.
+%   predict, transform and score read the fitted medoids; nothing is refitted.
 %
 %   Properties: Python's parameters in CamelCase. One left empty takes the C++
 %   default (dtwc_cl's), and C++ checks every value when fit runs, so a value
 %   no run can take (MaxIter = 0, an unknown Metric) raises dtwc:invalidArgument.
-%     NClusters (3), Method ('pam'): any dtwc.cluster method.
+%     NClusters (3), Method ('auto'): any dtwc.cluster method.
 %     Variant, Band, Metric, MissingStrategy, WdtwG, AdtwPenalty, SdtwGamma,
 %     MsmC, TweNu, TweLambda: the distance, as dtwc.distance.dtw takes it.
 %     MaxIter, NInit, MvMode, BatchSize, Device, Fallback: as dtwc.cluster's keys;
@@ -39,7 +39,7 @@ classdef DTWClustering
 %> @date 29 Mar 2026
     properties
         NClusters = 3
-        Method = 'pam'
+        Method = 'auto'
         Variant = []
         Band = []
         MaxIter = []

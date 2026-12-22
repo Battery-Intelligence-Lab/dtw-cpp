@@ -71,11 +71,15 @@ class TestEnums:
         """Method enum has Kmedoids."""
         assert hasattr(dtwcpp.Method, "Kmedoids")
 
-    def test_metric_type_enum(self):
-        """MetricType enum has expected members."""
-        assert hasattr(dtwcpp.MetricType, "L1")
-        assert hasattr(dtwcpp.MetricType, "L2")
-        assert hasattr(dtwcpp.MetricType, "SquaredL2")
+    def test_exported_names_are_the_ones_a_setting_takes(self):
+        """Device and MetricType have no public setter; MVMode sets DTWVariantParams.mv_mode.
+        IOError stays an attribute, out of a star import that would shadow the builtin."""
+        for name in ("Device", "device_to_string", "MetricType"):
+            assert not hasattr(dtwcpp, name) and name not in dtwcpp.__all__
+        assert "IOError" not in dtwcpp.__all__ and issubclass(dtwcpp.IOError, OSError)
+        params = dtwcpp.DTWVariantParams()
+        params.mv_mode = dtwcpp.MVMode.Independent
+        assert "MVMode" in dtwcpp.__all__ and params.mv_mode == dtwcpp.MVMode.Independent
 
     def test_dtw_variant_params_defaults(self):
         """DTWVariantParams has sensible defaults."""
@@ -89,3 +93,18 @@ class TestEnums:
         params.adtw_penalty = 2.5
         assert params.variant == dtwcpp.DTWVariant.ADTW
         assert params.adtw_penalty == pytest.approx(2.5)
+
+
+def test_the_numeric_functions_return_float64_arrays():
+    series = [[0.0, 1.0, 2.0], [0.0, 1.0, 3.0], [9.0, 8.0, 7.0], [9.0, 8.0, 6.0]]
+    prob = dtwcpp.Problem("arrays")
+    prob.set_data(series)
+    prob.set_n_clusters(2)
+    dtwcpp.fast_pam(prob, 2)
+    options = dtwcpp.BarycenterClusteringOptions()
+    options.n_clusters = 2
+    values = [dtwcpp.silhouette(prob), dtwcpp.z_normalize(series[0]), dtwcpp.derivative_transform(series[0]),
+              dtwcpp.soft_dtw_gradient(series[0], series[1]), dtwcpp.dtw_barycenter(prob, [0, 1], 3),
+              *dtwcpp.barycenter_kmeans(prob, options).barycenters]
+    for value in values:
+        assert isinstance(value, np.ndarray) and value.dtype == np.float64 and value.ndim == 1

@@ -360,23 +360,32 @@ class TestHDF5:
 
 @pytest.mark.skipif(not _has_pyarrow, reason="pyarrow not installed")
 class TestParquet:
-    def test_roundtrip_with_names(self, tmp_path, sample_data):
-        col_names = [f"t{i}" for i in range(sample_data.shape[1])]
+    def test_roundtrip_with_names(self, tmp_path, sample_data, sample_names):
         p = tmp_path / "data.parquet"
-        save_dataset_parquet(sample_data, p, names=col_names)
+        save_dataset_parquet(sample_data, p, names=sample_names)
         loaded, names = load_dataset_parquet(p)
         np.testing.assert_allclose(loaded, sample_data, atol=1e-10)
-        assert names == col_names
-        for bad in (col_names[:-1], ["a"] * len(col_names)):  # one distinct name per column
-            with pytest.raises(ValueError, match="distinct column names"):
-                save_dataset_parquet(sample_data, p, names=bad)
+        assert names == sample_names
+        read = dtwcpp.load(p).as_data()  # the name column is names, not a time step
+        assert list(read.p_names) == sample_names and read.series_length(0) == sample_data.shape[1]
+        out = tmp_path / "data.arrow"
+        from dtwcpp import convert
+        assert convert.main([str(p), "-o", str(out)]) == 0
+        assert list(dtwcpp.load(out).as_data().p_names) == sample_names
 
     def test_roundtrip_auto_names(self, tmp_path, sample_data):
         p = tmp_path / "data.parquet"
         save_dataset_parquet(sample_data, p)
         loaded, names = load_dataset_parquet(p)
         np.testing.assert_allclose(loaded, sample_data, atol=1e-10)
-        assert names == [f"t{i}" for i in range(sample_data.shape[1])]
+        assert names == [f"series_{i}" for i in range(len(sample_data))]
+
+    def test_series_of_one_value_stay_separate_series(self, tmp_path):
+        p = tmp_path / "one.parquet"
+        save_dataset_parquet(np.array([[1.0], [2.0], [3.0]]), p, names=["a", "b", "c"])
+        assert dtwcpp.load(p).as_data().size == 3
+        series, names = load_dataset_parquet(p)
+        assert [list(x) for x in series] == [[1.0], [2.0], [3.0]] and names == ["a", "b", "c"]
 
     def test_single_series(self, tmp_path):
         data = np.array([[1.0, 2.0, 3.0]])
@@ -525,3 +534,89 @@ def test_convert_ragged_csv_with_skip_flags_and_cli_error_format(tmp_path, capsy
     for flag in ("--columns", "--name-column"):  # a name the file lacks is an error, not a traceback or a silent default
         assert convert._cli_main([str(numeric), "-o", str(tmp_path / "typo.arrow"), flag, "typo"]) == 1
         assert capsys.readouterr().err.startswith("Error:")
+
+
+@pytest.mark.parametrize("save,suffix", [
+    (save_dataset_csv, "csv"), (save_dataset_hdf5, "h5"), (save_dataset_parquet, "parquet")])
+def test_every_writer_takes_one_name_per_series(tmp_path, save, suffix):
+    pytest.importorskip({"h5": "h5py", "parquet": "pyarrow", "csv": "csv"}[suffix])
+    for bad in (["only"], ["a", "b", "c", "d"]):
+        with pytest.raises(ValueError, match="one name per series"):
+            save(np.zeros((3, 4)), tmp_path / f"x.{suffix}", names=bad)
+    with pytest.raises(TypeError, match="not one string"):  # not the three names e, c and g
+        save(np.zeros((3, 4)), tmp_path / f"x.{suffix}", names="ecg")
+
+
+@pytest.mark.parametrize("names", [
+    ["101", "102", "103"], ["a,b", "c", "d"], ['q"x', "c", "d"], ["\u00e9", "\u4e2d", "z"], ["", "", ""],
+    ["nan", "inf", "1"], [1, 2, 3], ["s0", "s1", "s2"]])
+def test_csv_names_of_any_kind_stay_a_header(tmp_path, names):
+    data = np.arange(12.0).reshape(3, 4)
+    p = tmp_path / "names.csv"
+    save_dataset_csv(data, p, names=names)
+    loaded, got = load_dataset_csv(p)
+    np.testing.assert_array_equal(loaded, data)
+    assert got == [str(name) for name in names]
+    np.testing.assert_array_equal(dtwcpp.load(p, skip_rows=1).as_data().p_vec, data)
+    with pytest.raises(dtwcpp.IOError):  # loud, not one series more
+        dtwcpp.load(p).as_data()
+
+
+def test_csv_first_line(tmp_path):
+    p = tmp_path / "q.csv"
+    for line in ("1,NA,3", "1,,3", ",0,1"):
+        p.write_text(line + "\n4,5,6\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="quote its fields"):
+            load_dataset_csv(p)
+    p.write_text("0,1,2\n4,5,6\n", encoding="utf-8")  # unquoted numeric column names are data
+    assert load_dataset_csv(p)[1] == []
+    p.write_text("NA,NA,NA\n4,5,6\n", encoding="utf-8")
+    assert load_dataset_csv(p)[1] == ["NA", "NA", "NA"]
+    p.write_text("1_0,1_1,1_2\n4,5,6\n", encoding="utf-8")  # numbers to float(), not to the C++ reader
+    assert load_dataset_csv(p)[1] == ["1_0", "1_1", "1_2"]
+    with pytest.raises(ValueError, match="line break"):
+        save_dataset_csv(np.zeros((1, 2)), p, names=["a\nb"])
+
+
+def test_parquet_string_columns_are_not_samples(tmp_path):
+    pa, pq = pytest.importorskip("pyarrow"), pytest.importorskip("pyarrow.parquet")
+    from dtwcpp import convert
+    p, out = tmp_path / "s.parquet", tmp_path / "s.arrow"
+    pq.write_table(pa.table({"t0": [1.0, 2.0], "t1": [3.0, 4.0],
+                             "name": pa.array(["a", "b"]).dictionary_encode()}), p)  # a pandas categorical
+    assert load_dataset_parquet(p)[1] == ["a", "b"]
+    assert convert.main([str(p), "-o", str(out)]) == 0
+    assert list(dtwcpp.load(out).as_data().p_names) == ["a", "b"]
+    pq.write_table(pa.table({"name": ["a", "b"], "tag": ["x", "y"]}), p)
+    with pytest.raises(ValueError, match="holds samples"):
+        load_dataset_parquet(p)
+
+
+def test_parquet_rows_are_named_and_read_as_load_does(tmp_path):
+    pytest.importorskip("pyarrow")
+    pd = pytest.importorskip("pandas")
+    from dtwcpp import convert
+    p, out = tmp_path / "ids.parquet", tmp_path / "ids.arrow"
+    pd.DataFrame({"id": ["cellA", None], "t0": [1.0, 2.0], "t1": [3.0, 4.0]}, index=[101, 102]).to_parquet(p)
+    data, names = load_dataset_parquet(p)  # neither the id nor the index is a time step
+    assert names == ["cellA", "series_1"] and data.tolist() == [[1.0, 3.0], [2.0, 4.0]]
+    assert convert.main([str(p), "-o", str(out)]) == 0
+    read = dtwcpp.load(out).as_data()
+    assert list(read.p_names) == names and read.p_vec == data.tolist()
+
+
+def test_a_ragged_hdf5_dataset_loads_as_a_list(tmp_path):
+    pytest.importorskip("h5py")
+    p = tmp_path / "ragged.h5"
+    save_dataset_hdf5([[1.0, 2.0, 3.0], [1.0, 2.0, 3.0, 4.0, 5.0]], p)
+    series = load_dataset_hdf5(p)["series"]
+    assert isinstance(series, list) and dtwcpp.cluster(series, k=1).n_series == 2
+    save_dataset_hdf5(series, tmp_path / "again.h5")
+
+
+def test_a_writer_keeps_a_masked_entry_missing(tmp_path):
+    data = np.ma.masked_array([[1.0, 1e6], [3.0, 4.0]], mask=[[False, True], [False, False]])
+    for rows in (data, list(data)):
+        p = tmp_path / "masked.csv"
+        save_dataset_csv(rows, p)
+        np.testing.assert_array_equal(load_dataset_csv(p)[0], [[1.0, np.nan], [3.0, 4.0]])

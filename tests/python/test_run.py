@@ -203,7 +203,7 @@ def test_the_seam_hands_solve_the_runs_own_problem(monkeypatch):
     del mip
     calls.clear()
     gc.collect()
-    assert kept.size == 5 and kept.series_name(4) == "e" and kept.labels().tolist() == [0, 0, 1, 1, 1]
+    assert kept.size == 5 and kept.series_name(4) == "e" and kept.labels.tolist() == [0, 0, 1, 1, 1]
 
 
 @pytest.mark.parametrize("error", [dtwcpp.SolverError("highspy failed (fake)"), KeyError("fake")])

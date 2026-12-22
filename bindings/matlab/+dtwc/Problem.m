@@ -340,6 +340,8 @@ classdef Problem < handle
         %CLUSTER Run the configured clustering method (auto resolved) and return its
         %   result, a struct of labels, medoid_indices, total_cost, iterations and
         %   converged; the labels and medoids are published on the Problem too.
+        %   The defaults are 'kmedoids' (Lloyd's k-medoids) and one cluster;
+        %   dtwc.cluster takes k and uses 'auto': set_method('auto') for that.
             result = dtwc_mex('Problem_cluster', obj.Handle);
         end
 

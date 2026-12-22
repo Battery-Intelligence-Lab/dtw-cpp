@@ -129,7 +129,7 @@ class TestIndexBoundary:
         p.set_n_clusters(2)
         p.fill_distance_matrix()
         p.cluster()
-        assert p.centroid_of(2) == p.medoids()[p.labels()[2]]
+        assert p.centroid_of(2) == p.medoids[p.labels[2]]
 
     @pytest.mark.parametrize("i, message", [(0, r"holds no clustering"), (-1, r"i = -1 is outside")])
     def test_centroid_of_before_any_clustering_raises(self, i, message):
@@ -140,7 +140,7 @@ class TestIndexBoundary:
         """The clustering held 2 medoids; k = 1 leaves a series in cluster 1 with
         no medoid to name, so a new count drops the clustering."""
         p = self._clustered()
-        i = p.labels().tolist().index(1)
+        i = p.labels.tolist().index(1)
         p.set_n_clusters(1)
         with pytest.raises(dtwcpp.InvalidInput, match=r"^centroid_of: .*holds no clustering.*0 medoids for k = 1"):
             p.centroid_of(i)
@@ -234,12 +234,12 @@ class TestSetterRanges:
         p.set_n_clusters(2)
         with pytest.raises(dtwcpp.InvalidInput, match=rf"set_n_clusters: n_clusters must be at least 1; got {bad}\b"):
             p.set_n_clusters(bad)
-        assert p.n_clusters() == 2
+        assert p.n_clusters == 2
 
     def test_k_above_n_is_refused_when_clustering(self):
         p = self._problem()
         p.set_n_clusters(4)  # N = 3
-        assert p.n_clusters() == 4
+        assert p.n_clusters == 4
         with pytest.raises(dtwcpp.InvalidInput):
             p.cluster()
 
@@ -290,7 +290,7 @@ class TestClusteringIsWrittenThroughSetResult:
     def test_set_result_publishes_the_clustering(self):
         p = self._problem()
         p.set_result(self._result([0, 0, 0, 1], [1, 3]))
-        assert (p.n_clusters(), p.labels().tolist(), p.medoids().tolist()) == (2, [0, 0, 0, 1], [1, 3])
+        assert (p.n_clusters, p.labels.tolist(), p.medoids.tolist()) == (2, [0, 0, 0, 1], [1, 3])
         assert (p.clusters_ind.tolist(), p.centroids_ind.tolist()) == ([0, 0, 0, 1], [1, 3])
         assert [p.centroid_of(i) for i in range(4)] == [1, 1, 1, 3]
 
@@ -309,7 +309,7 @@ class TestClusteringIsWrittenThroughSetResult:
         p.set_result(self._result([0, 0, 1, 1], [0, 2]))
         with pytest.raises(dtwcpp.InvalidInput, match="set_result"):
             p.set_result(self._result(labels, medoids))
-        assert (p.n_clusters(), p.labels().tolist(), p.medoids().tolist()) == (2, [0, 0, 1, 1], [0, 2]), why
+        assert (p.n_clusters, p.labels.tolist(), p.medoids.tolist()) == (2, [0, 0, 1, 1], [0, 2]), why
 
 
 class TestDenseSemanticMutation:
@@ -438,3 +438,11 @@ def test_data_ndim_setter_guards_zero_and_nondivisible():
     assert d.ndim == 4
     assert d.series_length(0) == 1
 
+
+def test_n_clusters_is_a_property_that_reads_and_writes():
+    p = dtwcpp.Problem("k")
+    p.n_clusters = 4
+    assert p.n_clusters == 4
+    with pytest.raises(dtwcpp.InvalidInput):
+        p.n_clusters = 0
+    assert p.n_clusters == 4

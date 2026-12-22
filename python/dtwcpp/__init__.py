@@ -9,12 +9,11 @@ from dtwcpp._dtwcpp_core import (
     # Enums
     Method,
     Solver,
-    MetricType,
     DTWVariant,
     MissingStrategy,
     GpuPrecision,
     Linkage,
-    Device,
+    MVMode,
     # Structs
     DTWVariantParams,
     ClusteringResult,
@@ -39,7 +38,6 @@ from dtwcpp._dtwcpp_core import (
     DeviceError,
     IOError,
     DEFAULT_RANDOM_SEED,
-    device_to_string,
     soft_dtw_gradient,
     # Algorithms
     fast_pam,
@@ -203,6 +201,8 @@ def compute_distance_matrix(
 
     Raises
     ------
+    DeviceError
+        For ``device='hpc'``, or a GPU request that cannot be honoured.
     InvalidInput
         For an unknown metric, a NaN or +-inf value, an empty series, a band below
         -1, or a band narrower than the length difference between the shortest and
@@ -210,7 +210,8 @@ def compute_distance_matrix(
         ``Problem.fill_distance_matrix``, which computes the matrix on every device.
     """
     import numpy as _np
-    from dtwcpp._api import _to_data
+    from dtwcpp import _dtwcpp_core
+    from dtwcpp._api import _set_key, _to_data
 
     if isinstance(band, (_np.bool_, bool)) or not isinstance(band, (int, _np.integer)):
         raise TypeError(f"band must be an integer, got {type(band).__name__}")
@@ -218,6 +219,7 @@ def compute_distance_matrix(
         raise TypeError(f"fallback must be a bool, got {type(fallback).__name__}")
 
     # Validate distance/matrix parameters on CPU before checking device availability.
+    _set_key(_dtwcpp_core.Config(), "band", band)  # a band no int holds is refused by name
     probe = Problem("compute_distance_matrix")
     probe.matrix_dtype = matrix_dtype
     probe.set_distance(band=int(band), metric=metric)
@@ -227,7 +229,7 @@ def compute_distance_matrix(
         device = _current_device()
     backend, _ = _resolve_device(device, bool(fallback))
     if backend == "hpc":
-        raise InvalidInput(
+        raise DeviceError(
             "device='hpc' offloads the entire clustering job to a cluster and is "
             "not a local compute backend. Use DTWClustering(device='hpc').fit(X) "
             "or examples/python/09_device_clustering.py hpc."
@@ -289,9 +291,11 @@ _cluster = Problem.cluster
 
 
 def _problem_cluster(self):
-    """Cluster the series into n_clusters() by Problem.method (Auto: PAM on a GPU and
-    for up to 5000 series, else CLARA) and return the ClusteringResult; the labels
-    and medoids are published on the Problem too. An extension that links no HiGHS
+    """Cluster the series into n_clusters by Problem.method and return the
+    ClusteringResult; the labels and medoids are published on the Problem too.
+    The defaults are Method.Kmedoids (Lloyd's k-medoids) and n_clusters = 1.
+    dtwcpp.cluster() takes k and uses method 'auto' (PAM on a GPU and for up to
+    5000 series, else CLARA): set method = Method.Auto for that. An extension that links no HiGHS
     (the wheel) solves Method.MIP on the HiGHS solver with highspy, a dependency of
     dtwcpp (dtwcpp.cluster()'s run reaches the same route through dtwcpp._mip.solve)."""
     if self.method == Method.MIP and self.solver == Solver.HiGHS and not HIGHS_AVAILABLE:
@@ -330,17 +334,16 @@ def __dir__():
 
 
 __all__ = [
-    "Method", "Solver", "MetricType", "DTWVariant",
+    "Method", "Solver", "DTWVariant",
     "MissingStrategy", "GpuPrecision",
-    "Linkage", "Device",
+    "Linkage", "MVMode",
     "DTWVariantParams", "ClusteringResult", "Data",
     "MIPSettings", "DendrogramStep", "Dendrogram",
     "HierarchicalOptions",
     "BarycenterMethod", "BarycenterOptions", "BarycenterClusteringOptions",
     "BarycenterClusteringResult",
-    "Problem", "device_to_string", "data_from_arrow_c_array",
+    "Problem", "data_from_arrow_c_array",
     "DtwcError", "InvalidInput", "UndefinedScore", "SolverError", "DeviceError",
-    "IOError",
     "DEFAULT_RANDOM_SEED",
     "soft_dtw_gradient",
     "fast_pam", "fast_clara", "one_batch_pam",

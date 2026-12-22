@@ -374,7 +374,7 @@ class TestMatrixFreeScoring:
         matplotlib.use("Agg")
         res = dtwcpp.cluster(self._SERIES, k=2, method="clara")
         out = tmp_path / "clara.png"
-        assert res.plot(png=str(out), show=False) == str(out)
+        assert res.plot(png=str(out), show=False).collections  # the Axes, with the scatter on it
         assert out.exists()
 
     def test_save_after_a_matrix_free_run_writes_all_four_files(self, tmp_path):
@@ -516,7 +516,7 @@ _ENTRIES = {
     (np.array(_TWO_GROUPS) + 1j, "Complex data not supported"),
     (list(np.array(_TWO_GROUPS) + 1j), "Complex data not supported"),
     (np.array(_TWO_GROUPS[0]), "2-D array"),
-    (np.array(_TWO_GROUPS)[:, :, None], "2-D array"),
+    (np.stack([_TWO_GROUPS, _TWO_GROUPS], axis=2), "2-D array"),
 ], ids=["complex", "list-of-complex", "1-D", "3-D"])
 def test_what_is_not_series_is_refused_everywhere(entry, data, message):
     """One conversion behind every entry: complex values are refused, never cast
@@ -639,6 +639,30 @@ class TestPlot:
                             k=2, n_series=4)
         assert res.plot(show=False) is None
         assert "no local distance matrix" in capsys.readouterr().out
+
+    def test_plot_returns_the_axes_and_writes_nothing_by_default(self, tmp_path, monkeypatch):
+        matplotlib = pytest.importorskip("matplotlib")
+        matplotlib.use("Agg", force=True)
+        import matplotlib.pyplot as plt
+        monkeypatch.chdir(tmp_path)
+        res = dtwcpp.cluster([[0.0], [1.0], [9.0]], k=2)
+        figure, ax = plt.subplots()
+        try:
+            assert res.plot(ax=ax) is ax
+            assert plt.fignum_exists(figure.number)  # the caller's figure stays open
+        finally:
+            plt.close(figure)
+        assert res.plot().figure is not figure
+        assert list(tmp_path.iterdir()) == []
+        with pytest.raises(OSError):
+            res.plot(png=str(tmp_path / "missing" / "x.png"), show=False)
+        assert plt.get_fignums() == []  # no figure is left open, also where saving failed
+
+    def test_plot_without_matplotlib_names_the_extra(self, monkeypatch):
+        res = dtwcpp.cluster([[0.0], [1.0], [9.0]], k=2)
+        monkeypatch.setitem(sys.modules, "matplotlib", None)  # as if not installed
+        with pytest.raises(ImportError, match=r'pip install "dtwcpp\[plot\]"'):
+            res.plot()
 
 
 # ---------------------------------------------------------------------------
@@ -867,5 +891,83 @@ class TestApiFreezeSurface:
         monkeypatch.chdir(tmp_path)
         res = dtwcpp.cluster(_two_groups(), k=2, method="pam")
         out = res.plot(png=None, show=False)
-        assert out is None
+        assert hasattr(out, "figure")
         assert list(tmp_path.iterdir()) == []
+
+
+# ---------------------------------------------------------------------------
+# Input forms and settings: 3-D arrays, masked arrays, integers out of range
+# ---------------------------------------------------------------------------
+_CUBE = np.arange(24.0).reshape(3, 4, 2)
+
+
+@pytest.mark.parametrize("call", [
+    lambda: dtwcpp.cluster(_CUBE, k=2),
+    lambda: dtwcpp.cdist(_CUBE),
+    lambda: dtwcpp.compute_distance_matrix(_CUBE),
+    lambda: dtwcpp.Problem("cube").set_data(_CUBE),
+    lambda: dtwcpp.DTWClustering(2).fit(_CUBE),
+])
+def test_a_3d_array_without_ndim_names_the_call_that_takes_it(call):
+    with pytest.raises(dtwcpp.InvalidInput, match=r"dtwcpp\.load\(X, ndim=X\.shape\[2\]\)"):
+        call()
+
+
+def test_a_list_of_2d_series_names_the_call_that_takes_it():
+    series = [_CUBE[0], _CUBE[1][:3], _CUBE[2]]
+    with pytest.raises(dtwcpp.InvalidInput, match=r"dtwcpp\.load\(\[x\.ravel\(\) for x in X\]"):
+        dtwcpp.cluster(series, k=2)
+    flat = dtwcpp.load([x.ravel() for x in series], ndim=series[0].shape[1])
+    assert dtwcpp.cluster(flat, k=2).n_series == 3
+
+
+def test_one_channel_in_a_third_dimension_is_univariate():
+    X = np.array([[0.0, 1.0, 2.0], [0.0, 1.0, 3.0], [9.0, 8.0, 7.0], [9.0, 8.0, 6.0]])
+    np.testing.assert_array_equal(dtwcpp.cluster(dtwcpp.load(X[:, :, None], ndim=1), k=2).labels,
+                                  dtwcpp.cluster(X, k=2).labels)
+    model = dtwcpp.DTWClustering(2).fit(X[:, :, None])
+    np.testing.assert_array_equal(model.predict(X[:, :, None]), model.labels_)
+
+
+def test_masked_entries_are_missing_values():
+    data = np.ma.masked_array([[0.0, 1.0, 1e6], [0.0, 1.0, 2.0], [5.0, 5.0, 5.0]],
+                              mask=[[False, False, True], [False] * 3, [False] * 3])
+    holes = data.filled(np.nan)
+    for masked in (data, list(data)):
+        with pytest.raises(dtwcpp.InvalidInput):  # missing_strategy="error"
+            dtwcpp.cluster(masked, k=2)
+        np.testing.assert_array_equal(
+            dtwcpp.cdist(masked, missing_strategy="zero_cost"), dtwcpp.cdist(holes, missing_strategy="zero_cost"))
+    assert dtwcpp.distance.dtw(data[0], data[1], missing_strategy="zero_cost") < 10
+
+
+@pytest.mark.parametrize("call,setting", [
+    (lambda X: dtwcpp.cluster(X, k=2, seed=-1), "seed=-1 is below"),
+    (lambda X: dtwcpp.cluster(X, k=2, band=2**31), "band=2147483648 is too large"),
+    (lambda X: dtwcpp.cluster(X, k=2, max_iter=2**40), "max_iter=1099511627776 is too large"),
+    (lambda X: dtwcpp.cdist(X, band=2**31), "band=2147483648 is too large"),
+    (lambda X: dtwcpp.compute_distance_matrix(X, band=2**31), "band=2147483648 is too large"),
+    (lambda X: dtwcpp.DTWClustering(2, random_state=-1).fit(X), "random_state=-1 is below"),
+])
+def test_an_integer_no_setting_holds_is_refused_by_name(call, setting):
+    with pytest.raises(dtwcpp.InvalidInput, match=setting):
+        call([[0.0], [1.0], [9.0]])
+
+
+def test_threads_may_share_one_result():
+    """Unguarded, the threads fill one C++ matrix at once and crash the process, hence the subprocess."""
+    code = (
+        "import threading, numpy as np, dtwcpp\n"
+        "X = np.random.default_rng(0).standard_normal((60, 200)).cumsum(1)\n"
+        "for trial in range(20):\n"
+        "    res = dtwcpp.cluster(X, k=3, method='clara', sample_size=10)\n"
+        "    barrier, out = threading.Barrier(4), []\n"
+        "    def work():\n"
+        "        barrier.wait()\n"
+        "        out.append(res.score('silhouette'))\n"
+        "    threads = [threading.Thread(target=work) for _ in range(4)]\n"
+        "    [t.start() for t in threads]; [t.join() for t in threads]\n"
+        "    assert len(out) == 4 and len(set(out)) == 1, out\n")
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in sys.path if p))
+    run = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=120)
+    assert run.returncode == 0, run.stderr

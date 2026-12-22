@@ -193,7 +193,7 @@ class TestHpcDevice:
 
     def test_compute_distance_matrix_rejects_hpc(self):
         """'hpc' is an execution location, not a local compute backend."""
-        with pytest.raises(ValueError, match="hpc"):
+        with pytest.raises(dtwcpp.DeviceError, match="hpc"):
             dtwcpp.compute_distance_matrix(_series(), device="hpc")
 
 

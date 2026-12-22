@@ -40,7 +40,7 @@ def _load_parquet(path: Path, columns: list[str] | None, name_col: str | None):
         import pyarrow.parquet as pq
     except ImportError:
         raise ImportError(
-            "pyarrow is required for Parquet input. Install: uv add pyarrow"
+            'pyarrow is required for Parquet input. Install: pip install "dtwcpp[parquet]"'
         ) from None
 
     pf = pq.ParquetFile(str(path))
@@ -48,13 +48,13 @@ def _load_parquet(path: Path, columns: list[str] | None, name_col: str | None):
     missing = [c for c in [*(columns or []), name_col] if c and c not in schema.names]
     if missing:
         raise ValueError(f"column(s) {missing} not in the file; it has {schema.names}")
+    from dtwcpp.io import _names_and_samples
+    name_col, samples = _names_and_samples(pa, schema, name_col)
     all_names: list[str] = []
     all_series: list[np.ndarray] = []
 
     # Determine feature columns once from schema
-    feat_cols = columns
-    if feat_cols is None:
-        feat_cols = [f.name for f in schema if f.name != name_col]
+    feat_cols = samples if columns is None else columns
 
     # Detect if any feature column is a list type (variable-length series layout)
     is_list_layout = False
@@ -66,12 +66,10 @@ def _load_parquet(path: Path, columns: list[str] | None, name_col: str | None):
         tbl = batch.to_pydict()
         n_rows = batch.num_rows
 
-        # Extract names
-        if name_col and name_col in tbl:
-            all_names.extend(str(v) for v in tbl[name_col])
-        else:
-            base = len(all_series)
-            all_names.extend(f"series_{base + i}" for i in range(n_rows))
+        # Without a name column, and for a null name: series_<i>, as dtwcpp.load names them
+        base = len(all_series)
+        labels = [None] * n_rows if name_col is None else tbl[name_col]
+        all_names.extend(f"series_{base + i}" if v is None else str(v) for i, v in enumerate(labels))
 
         if is_list_layout:
             # List column: each cell is already a full series
@@ -132,7 +130,7 @@ def _load_hdf5(path: Path):
 
     result = load_dataset_hdf5(path)
     data = result["series"]  # (N, L) array, or N 1-D arrays when stored ragged (h5py.vlen_dtype)
-    names = result["names"] or [f"series_{i}" for i in range(data.shape[0])]
+    names = result["names"] or [f"series_{i}" for i in range(len(data))]
     series_list = []
     for row in map(np.asarray, data):
         if row.dtype.kind not in "biuf":
@@ -169,7 +167,7 @@ def _write_arrow_ipc(
         import pyarrow.ipc as ipc
     except ImportError:
         raise ImportError(
-            "pyarrow is required for Arrow IPC output. Install: uv add pyarrow"
+            'pyarrow is required for Arrow IPC output. Install: pip install "dtwcpp[parquet]"'
         ) from None
 
     name_array = pa.array(names, type=pa.utf8())
@@ -225,7 +223,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--columns", nargs="+", default=None,
                         help="Feature columns to use (Parquet only)")
     parser.add_argument("--name-column", type=str, default=None,
-                        help="Column containing series names (Parquet only)")
+                        help="Column containing series names (Parquet only; default: the first string column)")
 
     args = parser.parse_args(argv)
 
