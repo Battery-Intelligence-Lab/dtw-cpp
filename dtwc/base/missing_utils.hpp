@@ -17,6 +17,8 @@
 #include "error.hpp"
 
 #include <cmath>
+#include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -73,6 +75,23 @@ bool all_missing(std::span<const T> v) noexcept
   for (const auto &x : v)
     if (!is_missing(x)) return false;
   return true;
+}
+
+/// Returns true if every time step of an interleaved series of `ndim` channels holds a NaN: each is a missing sample
+/// to DTW-AROW. all_missing() for ndim = 1.
+template <typename T>
+bool every_step_missing(std::span<const T> v, std::size_t ndim) noexcept
+{
+  for (std::size_t step = 0; step + ndim <= v.size(); step += ndim)
+    if (!has_missing(v.subspan(step, ndim))) return false;
+  return !v.empty();
+}
+
+/// The refusal of a series without an observed sample, under any missing-data strategy; `series` names it.
+inline std::string unobserved_series_message(std::string_view where, std::string_view series)
+{
+  return std::string(where) + ": " + std::string(series)
+         + " has no observed value (every value is NaN; for arow, every time step holds one), so it has no distance to any other; drop the series.";
 }
 
 /// `v` with its NaN gaps filled by linear interpolation: `v` itself when it has

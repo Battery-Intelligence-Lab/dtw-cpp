@@ -133,7 +133,7 @@ void hold(dtwc::Problem &prob, const Store<T> &s, bool view, std::size_t ndim = 
 
 /// The oracle: what a serial check in index order says of `s`, after `where`: the
 /// first series holding ±inf, or NaN under MissingStrategy::Error, refused at its first such value by require_finite;
-/// else under Interpolate the first entirely-NaN series; empty when it takes every series.
+/// else under a missing-data strategy the first entirely-NaN series; empty when it takes every series.
 template <typename T>
 std::string serial_verdict(const Store<T> &s, std::string_view where, dtwc::core::MissingStrategy missing)
 {
@@ -147,12 +147,11 @@ std::string serial_verdict(const Store<T> &s, std::string_view where, dtwc::core
                                      nan_is_missing);
       });
   }
-  if (missing == dtwc::core::MissingStrategy::Interpolate)
+  if (nan_is_missing)
     for (std::size_t i = 0; i < s.values.size(); ++i)
       if (std::all_of(s.values[i].begin(), s.values[i].end(), [](T v) { return std::isnan(v); }))
         return std::string(where) + ": series '" + s.names[i] + "' (index " + std::to_string(i)
-               + ") is entirely NaN, so MissingStrategy::Interpolate has nothing to interpolate from. Use ZeroCost "
-                 "or AROW, or drop the series.";
+               + ") has no observed value (every value is NaN; for arow, every time step holds one), so it has no distance to any other; drop the series.";
   return {};
 }
 
@@ -422,7 +421,7 @@ TEST_CASE("FX-15: ±inf, and NaN under MissingStrategy::Error, are rejected by p
 
 // The check sweeps the series in blocks of an eighth of the memory budget, each block on every thread, and gives
 // the serial check's verdict: the lowest refused series at its first refused value, ±inf (or NaN under Error) before
-// any entirely-NaN series under Interpolate. 1,000 series, owned and as a view, in both precisions, the budget unknown,
+// any entirely-NaN series under a missing-data strategy. 1,000 series, owned and as a view, in both precisions, the budget unknown,
 // holding one block and about ten; the poisons sit on both sides of the ten blocks' edges (100, 200, ...).
 TEST_CASE("The blocked check's verdicts are the serial check's", "[nonfinite][missing]")
 {
@@ -444,10 +443,14 @@ TEST_CASE("The blocked check's verdicts are the serial check's", "[nonfinite][mi
     { "the lowest entirely-NaN series", MissingStrategy::Interpolate,
       { { 420, whole, nan_value }, { 130, whole, nan_value }, { 60, 3, nan_value } }, 130 },
     { "NaN under Interpolate", MissingStrategy::Interpolate, { { 60, 3, nan_value }, { 199, 15, nan_value } }, none },
-    { "NaN under ZeroCost", MissingStrategy::ZeroCost, { { 60, 3, nan_value }, { 100, whole, nan_value } }, none },
+    { "NaN under ZeroCost", MissingStrategy::ZeroCost, { { 60, 3, nan_value }, { 199, 15, nan_value } }, none },
+    { "an entirely-NaN series under ZeroCost", MissingStrategy::ZeroCost,
+      { { 60, 3, nan_value }, { 100, whole, nan_value } }, 100 },
     { "±inf under ZeroCost", MissingStrategy::ZeroCost,
       { { 60, 3, nan_value }, { 700, 0, -inf_value }, { 640, 2, nan_value } }, 700 },
-    { "NaN under AROW", MissingStrategy::AROW, { { 60, 3, nan_value }, { 100, whole, nan_value } }, none },
+    { "NaN under AROW", MissingStrategy::AROW, { { 60, 3, nan_value }, { 199, 15, nan_value } }, none },
+    { "an entirely-NaN series under AROW", MissingStrategy::AROW,
+      { { 60, 3, nan_value }, { 100, whole, nan_value } }, 100 },
     { "±inf under AROW", MissingStrategy::AROW, { { 99, 0, nan_value }, { 101, 15, inf_value } }, 101 },
   };
   const auto run = [&](auto zero) {

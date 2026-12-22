@@ -65,7 +65,7 @@ inline std::filesystem::path checkpoint_path(const Problem &prob, const std::sam
 }
 
 /// Save the Problem's distance matrix to checkpoint_path(prob, path): written to
-/// a ".tmp" file, flushed to the device, then renamed over any previous
+/// a ".tmp" file of its own name, flushed to the device, then renamed over any previous
 /// checkpoint. The directory is created if missing. The identity in the file
 /// includes prob.metric(): an L1 and a SquaredL2 matrix of the same data differ.
 /// @throws IOError if the directory or the file cannot be written; InvalidInput

@@ -27,6 +27,8 @@
 #include "../core/dtw_options.hpp"      // DTWVariant, MissingStrategy
 
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <exception>
@@ -150,17 +152,19 @@ namespace algorithms {
       if (!std::isfinite(v))
         throw InvalidInput("tadpole_auto_dc: distance function returned a non-finite value.");
 
-    std::size_t idx = static_cast<std::size_t>(percentile / 100.0 * static_cast<double>(sample.size() - 1));
-    if (idx >= sample.size()) idx = sample.size() - 1;
-    std::nth_element(sample.begin(), sample.begin() + idx, sample.end());
+    // The percentile, but at least the index that gives about two neighbours a series: 2 % of a small sample is its
+    // smallest distance, which nothing is closer than.
+    std::sort(sample.begin(), sample.end());
+    const std::size_t last = sample.size() - 1;
+    const auto points = static_cast<std::size_t>(N);
+    const auto at_percentile = static_cast<std::size_t>(percentile / 100.0 * static_cast<double>(last));
+    const std::size_t idx = std::min(last, std::max(at_percentile, (2 * last + points - 1) / points));
     double dc = sample[idx];
-
-    if (!(dc > 0.0)) { // percentile fell on zero (many identical series): use smallest positive
-      double mn = std::numeric_limits<double>::max();
-      for (double v : sample)
-        if (v > 0.0 && v < mn) mn = v;
-      dc = (mn == std::numeric_limits<double>::max()) ? 1.0 : mn;
+    if (dc == sample.front()) { // tied with the smallest, zeros included: take the next larger one
+      const auto next = std::upper_bound(sample.begin(), sample.end(), dc);
+      if (next != sample.end()) dc = *next;
     }
+    if (!(dc > 0.0)) dc = 1.0; // every sampled distance is 0
     if (prob.verbose()) std::cout << "TADPole: auto-selected dc = " << dc << '\n';
     return dc;
   }
@@ -182,7 +186,9 @@ namespace algorithms {
     if (k <= 0 || k > N)
       throw InvalidInput("tadpole: n_clusters must be in [1, N]. Got k="
                          + std::to_string(k) + ", N=" + std::to_string(N) + ".");
-    if (!(dc > 0.0)) throw InvalidInput("tadpole: dc must be > 0.");
+    require_tadpole_dc(dc, "tadpole");
+    const bool automatic = dc < 0.0;
+    if (automatic) dc = tadpole_auto_dc(prob);
 
     const auto distance = exact_distance(prob);
     const int band = prob.distance().band;
@@ -270,7 +276,10 @@ namespace algorithms {
                   ++loc_plb;
                 } else {
                   const double ub = diagonal_ub_l1(si, sj);
-                  if (ub < dc) { // Case B: d ≤ UB < dc ⇒ neighbour
+                  // Case B: d ≤ UB < dc ⇒ neighbour. The two sums round differently, so a UB within rounding of dc
+                  // decides nothing.
+                  const double margin = 2.0 * static_cast<double>(si.size()) * std::numeric_limits<double>::epsilon();
+                  if (ub < dc * (1.0 - margin)) {
                     neighbour = true;
                     ++loc_pub;
                     if (uub.size() < kMaxUbSeeds) uub.emplace_back(j, ub);
@@ -314,6 +323,15 @@ namespace algorithms {
       for (std::size_t i = 0; i < points; ++i) rho[i] += rho_rows[t * points + i];
     const std::size_t plb = std::accumulate(plb_by_thread.begin(), plb_by_thread.end(), std::size_t{ 0 });
     const std::size_t pub = std::accumulate(pub_by_thread.begin(), pub_by_thread.end(), std::size_t{ 0 });
+    // All densities 0 makes every gamma 0, and the centres series 0..k-1 whatever the data. k = 1 and k = N have no
+    // centre to choose.
+    if (!automatic && k > 1 && k < N && std::all_of(rho.begin(), rho.end(), [](index_t r) { return r == 0; })) {
+      std::array<char, 32> text{}; // the shortest round-trip form of a double is at most 24 characters
+      char *const end = std::to_chars(text.data(), text.data() + text.size(), dc).ptr;
+      throw InvalidInput("tadpole: no series has a neighbour closer than dc = " + std::string(text.data(), end)
+                         + ", so TADPole cannot choose " + std::to_string(k) + " centres. dc is a distance, in the units "
+                         "of the distances between the series: pass a larger dc, or omit it (negative) for automatic.");
+    }
 
     std::size_t stage1_calls = 0;
     if (!filled) {

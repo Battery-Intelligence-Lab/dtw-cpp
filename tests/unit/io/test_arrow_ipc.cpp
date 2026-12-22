@@ -279,6 +279,19 @@ TEST_CASE("Arrow IPC: each bad fixture's error, as Python and MATLAB raise it", 
                        MessageMatches(ContainsSubstring("cannot be honoured for this input")));
 }
 
+TEST_CASE("Arrow IPC: damaged metadata that passes flatbuffer verification is refused, not dereferenced",
+          "[io][arrow][security]")
+{
+  // Files of byte-mutated metadata (a type tag or a message type without its table, a metadata pair without its key or
+  // value), each of which read through a NULL pointer without nanoarrow's checks.
+  for (const char *file : { "ipc_damaged_f32.arrow", "ipc_damaged_ndim2.arrow", "ipc_damaged_nullname.arrow",
+                            "ipc_damaged_sliced.arrow" }) {
+    INFO(file);
+    REQUIRE(std::filesystem::exists(fixture(file)));
+    CHECK_THROWS_AS(dtwc::read_data(fixture(file)), dtwc::IOError);
+  }
+}
+
 TEST_CASE("Arrow IPC: corrupt and truncated copies of a fixture are refused, unaligned ones read",
           "[io][arrow][security]")
 {

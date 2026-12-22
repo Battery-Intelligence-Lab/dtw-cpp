@@ -744,8 +744,7 @@ TEST_CASE("Parquet: the stream refuses the first row it reads, the in-RAM run th
     const std::string name = "series 'series_" + std::to_string(row) + "' (index " + std::to_string(row) + ")";
     if (entirely_nan)
       return std::string(where) + ": " + name
-             + " is entirely NaN, so MissingStrategy::Interpolate has nothing to interpolate from. Use ZeroCost or "
-               "AROW, or drop the series.";
+             + " has no observed value (every value is NaN; for arow, every time step holds one), so it has no distance to any other; drop the series.";
     try {
       dtwc::detail::require_finite(std::span<const double>(values), name, where, missing != MissingStrategy::Error);
     } catch (const dtwc::InvalidInput &refused) {

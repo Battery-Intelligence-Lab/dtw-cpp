@@ -14,6 +14,7 @@
 
 #include "cli/config.hpp"
 #include "cli/run.hpp"
+#include "Problem.hpp" // checkpoint_path
 
 #include "../support/scratch_directory.hpp"
 
@@ -29,6 +30,10 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+#ifndef _WIN32
+#include <unistd.h> // geteuid
+#endif
 
 namespace fs = std::filesystem;
 using Catch::Matchers::ContainsSubstring;
@@ -352,3 +357,47 @@ TEST_CASE("run refuses --dist-matrix beside --checkpoint, which each supply the 
   CHECK_THROWS_WITH(dtwc::run(config, tiny_series()), ContainsSubstring("each supply the distance matrix"));
   CHECK_FALSE(fs::exists(scratch.path / "ckpt")); // refused before any directory is made
 }
+
+TEST_CASE("A name that cannot name a file is refused before anything is computed", "[cli][name]")
+{
+  const ScratchDirectory scratch{ "cli_name" };
+  auto config = quiet_config(2, Method::PAM);
+  config.output = (scratch.path / "out").string();
+#ifdef _WIN32
+  const std::vector<std::string> refused{ "../escaped", "a\\b", "run 12:30", "a*b", "a\x01" };
+#else
+  const std::vector<std::string> refused{ "../escaped", "a\\b" };
+#endif
+  for (const auto &name : refused) {
+    CAPTURE(name);
+    config.name = name;
+    CHECK_THROWS_WITH(dtwc::run(config, tiny_series()), ContainsSubstring("which a file name cannot"));
+  }
+  CHECK_FALSE(std::filesystem::exists(scratch.path / "escaped_labels.csv"));
+  CHECK_FALSE(std::filesystem::exists(scratch.path / "out"));
+
+  dtwc::Problem prob("a/b");
+  CHECK_THROWS_AS(dtwc::checkpoint_path(prob, scratch.path.string()), dtwc::InvalidInput);
+}
+
+#ifndef _WIN32 // Windows keeps no write permission on a directory
+TEST_CASE("A directory that takes no file is refused before anything is computed", "[cli][output]")
+{
+  if (::geteuid() == 0) return; // root writes anywhere
+  const ScratchDirectory scratch{ "cli_read_only" };
+  const auto locked = scratch.path / "locked";
+  fs::create_directories(locked);
+  fs::permissions(locked, fs::perms::owner_read | fs::perms::owner_exec);
+  auto config = quiet_config(2, Method::PAM);
+  config.output = locked.string();
+  CHECK_THROWS_MATCHES(dtwc::run(config, tiny_series()), dtwc::IOError,
+                       Catch::Matchers::MessageMatches(ContainsSubstring("--output")
+                                                       && ContainsSubstring("is not writable")));
+  config.output.clear();
+  config.checkpoint = locked.string();
+  CHECK_THROWS_MATCHES(dtwc::run(config, tiny_series()), dtwc::IOError,
+                       Catch::Matchers::MessageMatches(ContainsSubstring("--checkpoint")
+                                                       && ContainsSubstring("is not writable")));
+  fs::permissions(locked, fs::perms::owner_all);
+}
+#endif

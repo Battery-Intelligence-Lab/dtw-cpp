@@ -73,6 +73,23 @@ std::string quote_toml_string(const std::string &text)
   return quoted + '"';
 }
 
+/// The text of a number, put as CLI11 reads it right. It reads an empty one, such as an unset shell variable's, as 0: here
+/// that is an error. It reads the integers "010" and "0_10" as octal: digits here are decimal, so leading zeros and the
+/// separators go.
+template <class T>
+std::string read_number(std::string &text)
+{
+  CLI::detail::trim(text); // as CLI11's conversion does
+  if constexpr (std::is_integral_v<T>) {
+    const std::size_t first = !text.empty() && (text[0] == '-' || text[0] == '+') ? 1 : 0;
+    if (text.find_first_not_of("0123456789_'", first) == std::string::npos) {
+      std::erase_if(text, [](char c) { return c == '_' || c == '\''; });
+      while (first + 1 < text.size() && text[first] == '0') text.erase(first, 1);
+    }
+  }
+  return text.empty() ? "it takes a number, and the value given is empty" : "";
+}
+
 /// Binds `field` under `flags`; its text is rendered from the field.
 template <class T>
 CLI::Option *key(CLI::App &app, const std::string &flags, T &field, const std::string &help,
@@ -85,6 +102,8 @@ CLI::Option *key(CLI::App &app, const std::string &flags, T &field, const std::s
     option = app.add_option(flags, field, help);
   if (string_options != nullptr && (std::is_same_v<T, std::string> || std::is_same_v<T, char>))
     string_options->insert(option);
+  if constexpr (std::is_arithmetic_v<T> && !std::is_same_v<T, bool> && !std::is_same_v<T, char>)
+    option->transform(CLI::Validator(read_number<T>, ""));
   return option->default_function([&field] { return text_of(field); })->capture_default_str();
 }
 

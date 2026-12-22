@@ -359,8 +359,8 @@ TEST_CASE("Arrow IPC: the stream's team gives the serial check's verdicts", "[io
       "remove it (NaN marks a missing value for the missing-data distances)." },
     // Row 25 entirely NaN before row 45's +inf, in another record batch: refused at its row.
     { "clara_verdict_nan.arrow", MissingStrategy::Interpolate, -1,
-      "fast_clara: series 'series_25' (index 25) is entirely NaN, so MissingStrategy::Interpolate has nothing to "
-      "interpolate from. Use ZeroCost or AROW, or drop the series." },
+      "fast_clara: series 'series_25' (index 25) has no observed value (every value is NaN; for arow, every time step holds one), so it has no distance to "
+      "any other; drop the series." },
     // After the pass: the first shortest row (0, of record batch 0) and the first longest (40, of batch 2; 60 of
     // batch 3 ties it).
     { "clara_verdict_band.arrow", MissingStrategy::Error, 2,

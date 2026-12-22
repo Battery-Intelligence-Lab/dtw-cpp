@@ -85,6 +85,8 @@ since the GPU fills the matrix PAM reads (on `cpu+gpu` the CPU's threads fill th
 | `--variant <string>` | DTW variant | `standard` |
 | `--missing-strategy <string>` | Missing-data strategy: `error`, `zero_cost`, `arow`, `interpolate` (aliases: `zero-cost`, `zerocost`) | `error` |
 
+Under `zero_cost`, `arow` and `interpolate`, a series with no observed value (every value NaN) is an error: drop it.
+
 Available metrics: `l1`, `euclidean` and `squared_euclidean` (aliases: `sqeuclidean`, `l2sq`).
 
 Available variants: `standard`, `ddtw`, `wdtw`, `adtw`, `softdtw` (alias
@@ -114,6 +116,8 @@ The default seed is identical across the C++, Python, MATLAB, sklearn, and CLI
 seed-aware routes. Supplying `--seed` does not consume the legacy process-global
 FastPAM engine. Valid CLI seeds are integers from 0 through `UINT64_MAX`.
 
+Integers, on the command line and in a configuration file, are read as decimal: `010` is 10. An empty number, such as that of an unset shell variable (`--band "$BAND"`), is an error.
+
 ### The memory limit
 
 `--ram-limit` is the memory the run plans for. Units are binary and
@@ -127,15 +131,10 @@ use about a tenth more, more with series longer than it planned for; the program
 own memory (its code, libraries and tables, a few megabytes) lies outside the plan;
 MIP's and LR-core's solver memory is not planned.
 
-The run plans once, as soon as it knows its input (an Arrow IPC file's walk, a
-Parquet file's metadata, else the series read). It reserves its threads' working
-set: a thread's scratch for the DTW kernels, sized for the longest series it
-expects (the longest series read, a mapped Arrow IPC file's longest, else twice
-the mean length), and the method's tables, times the threads, and a tenth more.
-What the reserve leaves is the data cap, for the series, the method's own terms
-(TADPole's sparse per-row caches of unevaluated exact pairs, up to 16 UB seeds per point, and per-series envelopes — though `dtwc_cl`'s memory plan conservatively budgets the worst-case pair cache in RAM and never memory-maps it; the hierarchical clustering's packed working copy of the matrix,
-N(N+1)/2 doubles; OneBatchPAM's batch table: in RAM however the matrix is stored)
-and the distance matrix:
+The run plans its memory once, when it first knows the size of the input. It first sets
+aside working space for the threads (the *reserve*). What is left (the *data cap*) holds
+the series, the distance matrix and any method-specific tables. Then it picks the first of
+these that fits:
 
 - the series go into RAM on every thread where they fit in the data cap beside
   the distance matrix's N(N+1)/2 values (8 bytes each, 4 under
@@ -254,13 +253,15 @@ among it, as it starts and when it ends.
 | Flag | Description | Default |
 |------|-------------|---------|
 | `--batch-size <int>` | OneBatchPAM objective batch size (-1 = logarithmic auto, raised to k); an explicit size below k is an error | -1 |
-| `--dc <float>` | TADPole density cutoff (omitted/negative = deterministic auto-selection) | -1 (auto) |
+| `--dc <float>` | TADPole density cutoff, a distance in the units of the DTW distances. Omitted or negative: chosen from a sample ([algorithms](../../method/algorithms/#tadpole)); 0, NaN and inf are errors, and so is a cutoff that leaves every series without a neighbour when 1 < k < N | -1 (auto) |
 
 ### Hierarchical Clustering Options
 
 | Flag | Description | Default |
 |------|-------------|---------|
 | `--linkage <string>` | Linkage criterion: `single`, `complete`, `average` | `average` |
+
+`hierarchical` takes at most 2,000 series; above that use `pam` or `clara`.
 
 ### MIP Solver Options
 
@@ -297,9 +298,9 @@ negative `--skip-rows` or `--skip-cols`.
 | `--checkpoint <path>` | Checkpoint directory: `<name>.dtwm` is saved there and resumed from | — |
 | `--checkpoint-interval <rows>` | Needs `--checkpoint`: save the checkpoint every N completed distance-matrix rows | 0 (save once, at the end) |
 
-The checkpoint is one file, `<dir>/<name>.dtwm` ([Checkpointing](checkpointing.md)). Without `--checkpoint-interval` (or with `0`) it is written once, after clustering (a method that computes no distance matrix writes no checkpoint: `onebatch`; `tadpole` keeps the pairs it computes in a cache of its own and exits 1 on `--checkpoint` before any data is read, so give it a complete matrix with `--dist-matrix` instead; non-full `clara` refuses `--checkpoint`, below). With a non-zero interval, `fill_distance_matrix` saves it after every `<rows>` completed matrix rows (rounded up to the lane width, 16 rows of doubles where the lanes are 128 bytes), so an interrupted run resumes from the last save instead of recomputing the whole matrix; it requires `--checkpoint <dir>` and exits 1 without it, before any data is read. The first save writes the whole matrix, each later one only the rows filled since, in place: a fill writes at most twice the matrix's bytes, and the end-of-run save once more. A checkpoint for other data or settings, or a damaged one, stops the run with exit status 1 before anything is computed; it is never recomputed over.
+The checkpoint is one file, `<dir>/<name>.dtwm` ([Checkpointing](checkpointing.md)). Give runs that are running at the same time different names or directories. Without `--checkpoint-interval` (or with `0`) it is written once, after clustering (a method that computes no distance matrix writes no checkpoint: `onebatch`; `tadpole` keeps the pairs it computes in a cache of its own and exits 1 on `--checkpoint` before any data is read, so give it a complete matrix with `--dist-matrix` instead; non-full `clara` refuses `--checkpoint`, below). With a non-zero interval, `fill_distance_matrix` saves it after every `<rows>` completed matrix rows (rounded up to the lane width, 16 rows of doubles where the lanes are 128 bytes), so an interrupted run resumes from the last save instead of recomputing the whole matrix; it requires `--checkpoint <dir>` and exits 1 without it, before any data is read. The first save writes the whole matrix, each later one only the rows filled since, in place: a fill writes at most twice the matrix's bytes, and the end-of-run save once more. A checkpoint for other data or settings, or a damaged one, stops the run with exit status 1 before anything is computed; it is never recomputed over.
 
-A `--dist-matrix` file that cannot be loaded (missing, unreadable, empty, not square, not symmetric, with a row count other than the number of input series, or with a negative entry, which no `--variant` gives (under `softdtw` the matrix holds the Soft-DTW divergence), unless `--not-computed negative` reads it as a pair to compute) and a checkpoint that cannot be saved are errors: `dtwc_cl` exits 1 with a message naming the option and the path, rather than warning and carrying on. The `--checkpoint` directory is created, or found not to be a directory, before any data is read; the end-of-run save comes before the result files, but a save that fails (a full disk) is reported only once they are written, so the results stay. `--dist-matrix` and `--checkpoint` each supply the matrix: given both, `dtwc_cl` exits 1 before any data is read.
+A `--dist-matrix` file that cannot be loaded (missing, unreadable, empty, not square, not symmetric, with a row count other than the number of input series, or with a negative entry, which no `--variant` gives (under `softdtw` the matrix holds the Soft-DTW divergence), unless `--not-computed negative` reads it as a pair to compute, or with a diagonal entry that is not 0) and a checkpoint that cannot be saved are errors: `dtwc_cl` exits 1 with a message naming the option and the path, rather than warning and carrying on. The `--checkpoint` directory is created, or found not to be a directory, before any data is read; the end-of-run save comes before the result files, but a save that fails (a full disk) is reported only once they are written, so the results stay. `--dist-matrix` and `--checkpoint` each supply the matrix: given both, `dtwc_cl` exits 1 before any data is read.
 
 TADPole's pruning schedule avoids eagerly filling all pairs, storing only
 unevaluated exact pairs in sparse sorted per-row vectors (`upper_cache`/`lower_cache`)
@@ -408,16 +409,20 @@ The CLI writes the following files to the output directory:
 
 | File | Content |
 |------|---------|
-| `<name>_labels.csv` | Point name and cluster assignment |
-| `<name>_medoids.csv` | Cluster ID, medoid index, and medoid name |
-| `<name>_silhouettes.csv` | Point name, cluster, and silhouette score (only when a full distance matrix is materialised) |
-| `<name>_distance_matrix.csv` | Full pairwise distance matrix (only when materialised) |
+| `<name>_labels.csv` | Header `name,cluster`: each series' name and cluster |
+| `<name>_medoids.csv` | Header `cluster,medoid_index,medoid_name`: each cluster's medoid |
+| `<name>_silhouettes.csv` | Header `name,cluster,silhouette` (only when a full distance matrix is materialised) |
+| `<name>_distance_matrix.csv` | Full pairwise distance matrix, no header (only when materialised) |
 | `<name>_report.txt` | The run report, written last (none with `--no-report`): plain text in eight sections, the run (status, start and end, version and build, the resolved configuration, the command that repeats it, wrapped at 100 columns: join its lines), the machine (host, OS, CPU and cores, SIMD, RAM, a GPU run's GPU), the memory plan (budget, reserve, data cap, route, what the plan holds in RAM, the process's peak resident memory, mapped files included), the input, a table of the stages (`check`, `plan`, `read`, `storage`, `fill`, `cluster`, `write` and the silhouettes within it: wall seconds, share, CPU utilisation, peak memory), the algorithm (iterations, the stopping criterion), the result (cost, mean silhouette, cluster sizes, medoids) and notes. `dtwc_cl` prints its path as `Report:` |
+
+`cluster` and `medoid_index` are counted from 0, while the rows of a single text file are named 1..N ([Supported data](../supported-data/)): `medoid_index` 3 is the fourth series. The `Series:` line of the results block says how many series were read, so a header row read as a series shows.
+
+`<name>` may not hold `/` or `\`, nor, on Windows, any of `: * ? " < > |` or a control character. The output and checkpoint directories are checked for writability before anything is computed.
 
 In the labels, medoids and silhouettes files a series name that holds a comma, a
 double quote or a line break is quoted, as RFC 4180 does.
 
-If an output file cannot be written in full (an unwritable directory, a full
+If an output file cannot be written in full (a full
 disk, a file-size quota), `dtwc_cl` exits 1 and names the file; a file named in
 that message is incomplete. A silhouette that is undefined (fewer than two clusters
 realised) is only a warning; `-k 1` writes no silhouettes file.

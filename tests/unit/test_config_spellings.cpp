@@ -534,3 +534,23 @@ TEST_CASE("to_config_text quotes TOML keyword-like string values and --config ha
   CHECK(utf16_err.exit_code != 0);
   CHECK(utf16_err.err.find("UTF-16") != std::string::npos);
 }
+
+TEST_CASE("Integers are decimal: a leading zero is not octal", "[config]")
+{
+  const auto config = dtwc::parse_config(
+    { { "k", "010" }, { "band", "010" }, { "max_iter", "0100" }, { "seed", "08" }, { "skip_rows", "010" } });
+  CHECK(config.k == 10);
+  CHECK(config.band == 10);
+  CHECK(config.max_iter == 100);
+  CHECK(config.seed == 8);
+  CHECK(config.skip_rows == 10);
+  CHECK(dtwc::parse_config({ { "band", "-01" } }).band == -1);
+  CHECK(dtwc::parse_config({ { "band", " 010 " } }).band == 10);
+  CHECK(dtwc::parse_config({ { "band", "0_10" } }).band == 10);
+}
+
+TEST_CASE("An empty number, such as an unset shell variable's, is an error and not 0", "[config]")
+{
+  for (const char *key : { "band", "seed", "adtw_penalty" })
+    CHECK_THROWS_WITH(dtwc::parse_config({ { key, "" } }), Catch::Matchers::ContainsSubstring("the value given is empty"));
+}

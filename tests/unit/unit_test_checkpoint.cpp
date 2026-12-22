@@ -131,7 +131,7 @@ TEST_CASE("A checkpoint round trip is bit-exact, full and partial", "[checkpoint
   auto partial = make_problem("partial");
   partial.writable_distance_matrix().resize(5);
   partial.writable_distance_matrix().set(3, 1, -0.0);
-  partial.writable_distance_matrix().set(4, 4, 5e-324);
+  partial.writable_distance_matrix().set(4, 2, 5e-324);
   save_checkpoint(partial, scratch.path.string());
 
   for (const Problem *source : { &full, &partial }) {
@@ -205,10 +205,15 @@ TEST_CASE("save_checkpoint makes its directory, replaces its file and fails type
   save_checkpoint(prob, dir.string()); // nothing computed yet: all NaN
   prob.fill_distance_matrix();
   save_checkpoint(prob, dir.string());
-  REQUIRE_FALSE(fs::exists(dir / "replace.dtwm.tmp"));
+  REQUIRE_FALSE(dtwc::test_support::holds_temporary(dir));
   auto reader = make_problem("replace");
   REQUIRE(load_checkpoint(reader, dir.string()));
   REQUIRE(reader.is_distance_matrix_filled());
+
+  // A save that cannot rename its temporary (a directory holds the checkpoint's name) removes it.
+  fs::create_directories(scratch.path / "taken" / "replace.dtwm");
+  REQUIRE_THROWS_AS(save_checkpoint(prob, (scratch.path / "taken").string()), dtwc::IOError);
+  REQUIRE_FALSE(dtwc::test_support::holds_temporary(scratch.path / "taken"));
 
   std::ofstream(scratch.path / "plain") << "a file where the directory belongs";
   REQUIRE_THROWS_AS(save_checkpoint(prob, (scratch.path / "plain").string()), dtwc::IOError);
@@ -356,7 +361,7 @@ TEST_CASE("A matrix mapped to its checkpoint file is saved in place", "[checkpoi
     prob.checkpoint = { scratch.path.string(), 2, true };
     prob.fill_distance_matrix(); // each block's save flushes the mapping
     REQUIRE(prob.distance_matrix().is_mapped());
-    REQUIRE_FALSE(fs::exists(scratch.path / "mapped.dtwm.tmp"));
+    REQUIRE_FALSE(dtwc::test_support::holds_temporary(scratch.path));
     save_checkpoint(prob, scratch.path.string());
   }
   auto reader = make_problem("mapped", 6);

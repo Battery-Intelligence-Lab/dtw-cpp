@@ -12,9 +12,8 @@ cmake_minimum_required(VERSION 3.26)
 #
 #   checkpoint_save      --checkpoint names a regular file: rejected before the
 #                        data is read, so no clustering work is lost
-#   checkpoint_late      in the --checkpoint directory the save's temporary file,
-#                        loud.dtwm.tmp, is a directory, so only the save itself
-#                        fails: the results must already be on disk
+#   checkpoint_late      the --checkpoint directory takes files, but the save itself
+#                        fails at the end: the results must already be on disk
 #   results_blocked_checkpoint_kept  a result write fails (a directory occupies
 #                        <name>_labels.csv): the checkpoint, saved before the
 #                        results, must be on disk
@@ -126,6 +125,9 @@ if(NOT "${control_result}" STREQUAL "0"
         "control run failed (exit=${control_result})\n"
         "stdout:\n${control_stdout}\nstderr:\n${control_stderr}")
 endif()
+if(NOT "${control_stdout}" MATCHES "Series:[ \t]+6\n")
+    message(FATAL_ERROR "control: the summary does not say how many series were read\n${control_stdout}")
+endif()
 
 # A checkpoint that cannot be saved. A path that is not a directory is
 # refused before the data is read: nothing read, nothing clustered or written.
@@ -141,15 +143,34 @@ if(early_outputs OR "${loud_stdout}" MATCHES "time-series data are read|=== Resu
         "(outputs: ${early_outputs})\nstdout:\n${loud_stdout}")
 endif()
 
-# A save that fails only at the end (here the path of its temporary file,
-# loud.dtwm.tmp, is a directory) must leave every result artefact on disk.
-set(result_files loud_labels.csv loud_medoids.csv loud_distance_matrix.csv
-    loud_silhouettes.csv)
-file(MAKE_DIRECTORY "${WORK_ROOT}/checkpoint_late/loud.dtwm.tmp")
+# A save that fails only at the end must leave every result artefact on disk. The
+# temporary's name is each run's own, so the save is failed at the rename (Windows:
+# the checkpoint of an earlier run made read-only) or at the temporary (elsewhere:
+# a name whose temporary passes the 255 bytes of a file name, which the names of
+# the checkpoint and the result files do not).
+if(CMAKE_HOST_WIN32)
+    set(late_name loud)
+else()
+    string(REPEAT "n" 232 late_name)
+endif()
+set(late_run "${cli}" -i "${WORK_ROOT}/series" -k 2 --skip-rows 1 --skip-cols 1
+    --max-iter 2 --n-init 1 --method pam --name ${late_name}
+    --checkpoint "${WORK_ROOT}/checkpoint_late")
+if(CMAKE_HOST_WIN32)
+    execute_process(COMMAND ${late_run} -o "${WORK_ROOT}/out_late_seed" RESULT_VARIABLE seed_result)
+    if(NOT "${seed_result}" STREQUAL "0")
+        message(FATAL_ERROR "checkpoint_late: the run that writes the checkpoint failed (${seed_result})")
+    endif()
+    file(CHMOD "${WORK_ROOT}/checkpoint_late/loud.dtwm" FILE_PERMISSIONS OWNER_READ)
+endif()
+set(result_files ${late_name}_labels.csv ${late_name}_medoids.csv ${late_name}_distance_matrix.csv
+    ${late_name}_silhouettes.csv)
 expect_loud_failure(checkpoint_late
     NAMES "--checkpoint" "checkpoint_late"
-    COMMAND "${cli}" ${common} -o "${WORK_ROOT}/out_late"
-            --checkpoint "${WORK_ROOT}/checkpoint_late")
+    COMMAND ${late_run} -o "${WORK_ROOT}/out_late")
+if(CMAKE_HOST_WIN32)
+    file(CHMOD "${WORK_ROOT}/checkpoint_late/loud.dtwm" FILE_PERMISSIONS OWNER_READ OWNER_WRITE)
+endif()
 foreach(result_file IN LISTS result_files)
     if(NOT EXISTS "${WORK_ROOT}/out_late/${result_file}")
         message(FATAL_ERROR

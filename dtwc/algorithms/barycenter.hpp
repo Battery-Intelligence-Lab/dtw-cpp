@@ -36,7 +36,8 @@ struct BarycenterOptions {
   /// Lipschitz constant.
   double learning_rate = 0.2;
   /// SSG: the step of update t is learning_rate / (1 + decay * t), one update per series;
-  /// Soft-DTW: the step is divided by (1 + decay) each iteration.
+  /// Soft-DTW: an iteration starts from the step last accepted (1.25 times it, up to learning_rate, where no halving
+  /// was needed) divided by (1 + decay), so a run of unhalved steps shrinks only for decay > 0.25.
   double learning_rate_decay = 0.01;
   double gamma = 1.0;                              ///< Soft-DTW smoothing parameter (> 0).
   double tolerance = 1e-6;                         ///< Relative convergence tolerance.

@@ -26207,8 +26207,14 @@ static int ArrowIpcDecoderSetMetadata(struct ArrowSchema* schema,
     kv = ns(KeyValue_vec_at(kv_vec, i));
 
     key.data = ns(KeyValue_key(kv));
-    key.size_bytes = strlen(key.data);
     value.data = ns(KeyValue_value(kv));
+    /* DTWC++ local change (keep on re-bundling): the verifier accepts an absent key or value. */
+    if (key.data == NULL || value.data == NULL) {
+      ArrowBufferReset(&buf);
+      ArrowErrorSet(error, "Metadata pair %" PRId64 " has no key or no value", i);
+      return EINVAL;
+    }
+    key.size_bytes = strlen(key.data);
     value.size_bytes = strlen(value.data);
 
     result = ArrowMetadataBuilderAppend(&buf, key, value);
@@ -26637,6 +26643,11 @@ static int ArrowIpcDecoderSetTypeUnion(struct ArrowSchema* schema,
 static int ArrowIpcDecoderSetType(struct ArrowSchema* schema, ns(Field_table_t) field,
                                   int64_t n_children, struct ArrowError* error) {
   int type_type = ns(Field_type_type(field));
+  /* DTWC++ local change (keep on re-bundling): the verifier accepts a type tag without its table. */
+  if (type_type != ns(Type_NONE) && ns(Field_type_get(field)) == NULL) {
+    ArrowErrorSet(error, "Field has type %d but no type table", type_type);
+    return EINVAL;
+  }
   switch (type_type) {
     case ns(Type_Null):
       return ArrowIpcDecoderSetTypeSimple(schema, NANOARROW_TYPE_NA, error);
@@ -27104,6 +27115,11 @@ ArrowErrorCode ArrowIpcDecoderDecodeHeader(struct ArrowIpcDecoder* decoder,
   }
 
   flatbuffers_generic_t message_header = ns(Message_header_get(message));
+  /* DTWC++ local change (keep on re-bundling): the verifier accepts a message type without its header. */
+  if (message_header == NULL && decoder->message_type != ns(MessageHeader_NONE)) {
+    ArrowErrorSet(error, "Message of type %d has no header", (int)(decoder->message_type));
+    return EINVAL;
+  }
   switch (decoder->message_type) {
     case ns(MessageHeader_Schema):
       NANOARROW_RETURN_NOT_OK(

@@ -193,8 +193,8 @@ public:
   /// Read a `.dtwm` file into a heap matrix, with map()'s checks and errors; its rows never written read as NaN.
   static DistanceMatrix read(const std::filesystem::path &path, size_t n, const fingerprint_type &fingerprint,
                              Precision width = Precision::Float64);
-  /// Write this matrix as a `.dtwm` file: to `path` + ".tmp", flushed to the
-  /// device, then renamed over `path`. A matrix mapped to `path` is flushed in
+  /// Write this matrix as a `.dtwm` file: to a ".tmp" file of this writer's own
+  /// name beside `path`, flushed to the device, then renamed over `path`. A matrix mapped to `path` is flushed in
   /// place instead. @throws IOError
   void write(const std::filesystem::path &path, const fingerprint_type &fingerprint) const;
   /// Write packed rows [r0, r1), the rows changed since the last write to `path`:

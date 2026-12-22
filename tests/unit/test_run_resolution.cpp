@@ -74,7 +74,7 @@ dtwc::Config config_for(Method method, Device device)
   config.method = method;
   config.device = device;
   config.output.clear(); // write nothing
-  config.tadpole_dc = 3.0; // TADPole's auto cutoff splits these six series 1 + 5
+  config.tadpole_dc = 3.0; // between the groups' spread and their separation
   return config;
 }
 

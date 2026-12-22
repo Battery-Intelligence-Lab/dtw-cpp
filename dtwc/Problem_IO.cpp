@@ -128,6 +128,7 @@ void detail::write_result_files(Problem &prob, const fs::path &directory, bool c
     if (!streamed) return std::string(prob.series_name(i));
     return i < streamed_names.size() ? streamed_names[i] : made_name(i);
   };
+  require_file_name(prob.name());
   const auto file_in_directory = [&](const char *suffix) { return directory / utf8_to_path(prob.name() + suffix); };
 
   if (complete && !streamed) prob.fill_distance_matrix();

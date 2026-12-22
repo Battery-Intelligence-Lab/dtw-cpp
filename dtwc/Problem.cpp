@@ -457,6 +457,12 @@ Problem::Problem(Problem &&) = default;
 
 Problem &Problem::operator=(Problem &&) = default;
 
+void Problem::set_tadpole_dc(double dc)
+{
+  algorithms::require_tadpole_dc(dc, "Problem::set_tadpole_dc");
+  tadpole_dc_ = dc;
+}
+
 void Problem::set_max_iter(int n)
 {
   if (n < 1)
@@ -783,6 +789,11 @@ Problem::distance_checkpoint_identity() const
     static constexpr char divergence[] = "soft-dtw-divergence";
     configuration.update(divergence, sizeof(divergence) - 1);
   }
+  // Likewise DTW-AROW's: an earlier build stored another recurrence under the same setting.
+  if (distance_.missing == core::MissingStrategy::AROW) {
+    static constexpr char arow[] = "dtw-arow-scaled";
+    configuration.update(arow, sizeof(arow) - 1);
+  }
 
   FingerprintHash hash;
   static constexpr char domain[] = "dtwc-distance-cache-fingerprint-v1";
@@ -988,9 +999,8 @@ void Problem::SeriesCheck::finish() const
 {
   const Problem &problem = *problem_;
   if (marked())
-    throw InvalidInput(where_ + ": series '" + std::string(problem.series_name(mark_)) + "' (index "
-                       + std::to_string(mark_) + ") is entirely NaN, so MissingStrategy::Interpolate has nothing to "
-                       "interpolate from. Use ZeroCost or AROW, or drop the series.");
+    throw InvalidInput(unobserved_series_message(
+      where_, "series '" + std::string(problem.series_name(mark_)) + "' (index " + std::to_string(mark_) + ")"));
 
   // The GPU routes also need univariate Float64 series (CUDA reads them where they lie; Metal's fill uploads a view's
   // as an owned copy).
@@ -1687,7 +1697,7 @@ core::ClusteringResult Problem::cluster()
   case Method::MIP: cluster_by_mip(); break;
   case Method::LRCore: LR_core_clustering(*this); break;
   case Method::TADPole:
-    return algorithms::tadpole(*this, Nc, tadpole_dc_ > 0.0 ? tadpole_dc_ : algorithms::tadpole_auto_dc(*this));
+    return algorithms::tadpole(*this, Nc, tadpole_dc_); // negative: automatic
   case Method::Auto: break; // resolved above
   }
   core::ClusteringResult result;
@@ -1720,6 +1730,8 @@ void Problem::cluster_by_mip()
 
 void Problem::assign_clusters()
 {
+  if (centroids_ind.empty())
+    throw InvalidInput("Problem::assign_clusters: there are no medoids to assign the series to; call cluster() first.");
   fill_distance_matrix(); // every point against every medoid: a read each
   std::vector<index_t> labels(data_.size());
   distMat.visit([&](const auto *matrix) {

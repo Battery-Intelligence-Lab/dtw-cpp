@@ -393,7 +393,7 @@ public:
   std::uint64_t random_seed() const { return random_seed_; }
   /// Iteration count recorded by the last iterative clustering run.
   int last_iterations() const { return last_iterations_; }
-  /// Cutoff distance dc for TADPole (-1 = automatic percentile selection).
+  /// Cutoff distance dc for TADPole (negative: automatic percentile selection).
   double tadpole_dc() const { return tadpole_dc_; }
   /// Subsample size for FastCLARA (-1 = automatic policy).
   index_t sample_size() const { return sample_size_; }
@@ -438,7 +438,9 @@ public:
   void set_n_repetitions(int n);
   int n_repetitions() const { return n_repetitions_; }
   void set_random_seed(std::uint64_t seed) { random_seed_ = seed; }
-  void set_tadpole_dc(double dc) { tadpole_dc_ = dc; }
+  /// TADPole's cutoff distance; negative: automatic.
+  /// @throws InvalidInput for 0, NaN or +inf.
+  void set_tadpole_dc(double dc);
   /// CLARA's subsample size and count, OneBatchPAM's batch size and the hierarchical
   /// linkage. cluster() checks them, as the method it runs takes them.
   void set_sample_size(index_t n) { sample_size_ = n; }
@@ -451,7 +453,7 @@ public:
   /// lazy lookups, the GPU routes, the mmap cache and checkpoint identities.
   /// L1 by default. A metric other than L1 is implemented for Standard DTW, with
   /// or without a missing-data strategy, and for DDTW (univariate or
-  /// multivariate; L2 with AROW univariate only).
+  /// multivariate).
   /// @throws InvalidInput for a metric other than L1 with WDTW, ADTW, Soft-DTW,
   ///         MSM or TWE, whose kernels compute L1 (core::validate).
   void set_metric(core::MetricType metric);
@@ -667,8 +669,8 @@ public:
  *
  * Problem::series_check refuses (1) the first empty series and (2) a band narrower than the shortest and the longest
  * series' length difference. check() and check_rows() refuse (3) the first series holding a value no distance takes
- * (±inf, and NaN under MissingStrategy::Error), at its first such value, and under Interpolate mark (4) every
- * entirely-NaN series; finish() refuses the lowest marked one, then (5) what a GPU device needs. A refusal in (3)
+ * (±inf, and NaN under MissingStrategy::Error), at its first such value, and under a missing-data strategy mark (4)
+ * every entirely-NaN series; finish() refuses the lowest marked one, then (5) what a GPU device needs. A refusal in (3)
  * comes before any mark, so a caller that checks every series before finish() has the serial check's verdict.
  */
 class Problem::SeriesCheck
@@ -683,7 +685,7 @@ public:
   /// check() of the series `rows`, ascending: a refusal at row r throws once the series below r are checked (no page
   /// asked for past them), so a lower series' first.
   void check_rows(std::span<const index_t> rows);
-  /// True once a series checked is marked (entirely NaN under Interpolate), which finish() refuses.
+  /// True once a series checked is marked (entirely NaN under a missing-data strategy), which finish() refuses.
   bool marked() const noexcept { return mark_ != none; }
   /// The lowest marked series' InvalidInput, then the GPU's needs (DeviceError).
   void finish() const;

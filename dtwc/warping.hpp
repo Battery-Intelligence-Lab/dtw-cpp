@@ -123,18 +123,22 @@ enum class SeriesVerdict : unsigned char
 };
 
 template <typename data_t>
-inline SeriesVerdict series_verdict(std::span<const data_t> values, core::MissingStrategy missing)
+inline SeriesVerdict series_verdict(std::span<const data_t> values, core::MissingStrategy missing, std::size_t ndim)
 {
   const bool nan_is_missing = (missing != core::MissingStrategy::Error);
   if (!all_usable(values, nan_is_missing)) return SeriesVerdict::Refused;
-  if (missing == core::MissingStrategy::Interpolate && all_missing(values)) return SeriesVerdict::EntirelyNaN;
+  // No strategy has a distance to a series with no observed value: ZeroCost's and AROW's is 0 to every other. A NaN in
+  // one channel makes the whole time step missing to AROW, so one dead channel is enough there.
+  const bool unobserved = missing == core::MissingStrategy::AROW ? every_step_missing(values, ndim) : all_missing(values);
+  if (nan_is_missing && unobserved) return SeriesVerdict::EntirelyNaN;
   return SeriesVerdict::Usable;
 }
 
 template <typename DataLike>
 inline SeriesVerdict series_verdict(const DataLike &data, std::size_t i, core::MissingStrategy missing)
 {
-  return data.is_f32() ? series_verdict(data.series_f32(i), missing) : series_verdict(data.series(i), missing);
+  return data.is_f32() ? series_verdict(data.series_f32(i), missing, data.ndim)
+                       : series_verdict(data.series(i), missing, data.ndim);
 }
 
 template <typename DataLike>

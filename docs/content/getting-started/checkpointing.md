@@ -74,9 +74,12 @@ prob.fill_distance_matrix();                         // computes only the rest
 dtwc::save_checkpoint(prob, "./checkpoints");
 ```
 
-`save_checkpoint` creates the directory if it is missing, writes
-`<name>.dtwm.tmp`, flushes it to the device and renames it over the previous
+`save_checkpoint` creates the directory if it is missing, writes a temporary
+file beside `<name>.dtwm`, flushes it to the device and renames it over the previous
 checkpoint, so a crash or power cut during a save leaves the previous file whole.
+A process killed while saving leaves its temporary, `<name>.dtwm.<16 hex digits>.tmp`,
+which is safe to delete once no run is using the directory. Give runs that work at the
+same time names of their own: the last save of a name wins.
 It raises `IOError` when the directory or the file cannot be written and
 `InvalidInput` for a `Problem` without series. `load_checkpoint` returns `false`
 only when there is no file; its C++ result is `[[nodiscard]]`. A loaded matrix is

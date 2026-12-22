@@ -322,3 +322,24 @@ TEST_CASE("B-05: Result::save reports a write that fails after the file opened",
   CHECK(fs::file_size(out / "series_labels.csv") > 1024);
 }
 #endif
+
+TEST_CASE("A supplied matrix with a non-zero diagonal is refused, with the way out", "[problem][loud][matrix]")
+{
+  dtwc::Problem prob("diagonal");
+  prob.set_data(dtwc::Data(std::vector<std::vector<double>>{ { 0.0 }, { 1.0 } }, std::vector<std::string>{ "a", "b" }));
+  const double values[4] = { 50.0, 1.0, 1.0, 0.0 };
+  CHECK_THROWS_MATCHES(prob.set_distance_matrix(values, 2, true), dtwc::InvalidInput,
+                       Catch::Matchers::MessageMatches(Catch::Matchers::ContainsSubstring("series 0 to itself is 50")
+                                                       && Catch::Matchers::ContainsSubstring("np.fill_diagonal(D, 0)")));
+  CHECK_FALSE(prob.is_distance_matrix_filled());
+}
+
+TEST_CASE("assign_clusters without medoids is refused before anything is computed", "[problem][loud]")
+{
+  dtwc::Problem prob("no_medoids");
+  prob.set_data(dtwc::Data(std::vector<std::vector<double>>{ { 0.0 }, { 1.0 } }, std::vector<std::string>{ "a", "b" }));
+  prob.set_n_clusters(2);
+  CHECK_THROWS_AS(prob.assign_clusters(), dtwc::InvalidInput);
+  CHECK(prob.labels().empty());
+  CHECK_FALSE(prob.is_distance_matrix_filled());
+}

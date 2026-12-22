@@ -104,9 +104,8 @@ void check_collection_series(const Data &data, std::string_view side, core::Miss
       detail::refuse_series_unusable(data, i, label, "cdist", nan_is_missing);
     }
     if (verdicts[i] == detail::SeriesVerdict::EntirelyNaN) {
-      throw InvalidInput("cdist: " + std::string(side) + " series '" + std::string(data.name(i))
-                         + "' (index " + std::to_string(i)
-                         + ") is all NaN, so Interpolate has no value to interpolate from.");
+      throw InvalidInput(unobserved_series_message(
+        "cdist", std::string(side) + " series '" + std::string(data.name(i)) + "' (index " + std::to_string(i) + ")"));
     }
   }
 }

@@ -164,7 +164,7 @@ TEST_CASE("HG: one_batch_pam and tadpole on a Problem refuse a forced gpu_share 
 {
   auto prob = problem_with_data();
   const auto onebatch = [&] { dtwc::algorithms::one_batch_pam(prob, { .n_clusters = 2 }); };
-  const auto tadpole = [&] { dtwc::algorithms::tadpole(prob, 2, 1.0); };
+  const auto tadpole = [&] { dtwc::algorithms::tadpole(prob, 2, 3.0); };
   prob.set_gpu_share(0.5);
   CHECK_THAT(message_of<dtwc::InvalidInput>(onebatch),
              ContainsSubstring("one_batch_pam: gpu_share splits") && ContainsSubstring("but the device is cpu"));
@@ -172,7 +172,7 @@ TEST_CASE("HG: one_batch_pam and tadpole on a Problem refuse a forced gpu_share 
              ContainsSubstring("tadpole: gpu_share splits") && ContainsSubstring("but the device is cpu"));
   prob.set_gpu_share(-1.0);
   CHECK(dtwc::algorithms::one_batch_pam(prob, { .n_clusters = 2 }).labels.size() == prob.size());
-  CHECK(dtwc::algorithms::tadpole(prob, 2, 1.0).labels.size() == prob.size());
+  CHECK(dtwc::algorithms::tadpole(prob, 2, 3.0).labels.size() == prob.size());
 #if defined(DTWC_HAS_CUDA)
   prob.set_device(dtwc::Device::CPU_GPU); // selected without a device; a run would ask for one
   for (const double share : { -1.0, 0.5 }) {

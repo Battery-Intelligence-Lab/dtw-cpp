@@ -113,6 +113,7 @@ int main(int argc, char *argv[])
     // Cost uses shortest round-trip form so runs compare bit-for-bit from stdout.
     std::cout << "\n=== Results ===\n"
               << "  Method:     " << dtwc::name_of(dtwc::method_names, result.method()) << "\n"
+              << "  Series:     " << result.labels().size() << "\n" // a header row read as data shows here
               << "  Clusters:   " << config.k << "\n"
               << "  Total cost: " << dtwc::shortest_text(result.cost()) << "\n"
               << "  Converged:  " << (result.converged() ? "yes" : "no") << "\n"

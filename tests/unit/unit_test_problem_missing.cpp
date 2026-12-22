@@ -104,7 +104,7 @@ TEST_CASE("Problem: a rejected fill does not publish a full cache",
       prob.set_verbose(false);
 
       REQUIRE_THROWS_WITH(prob.fill_distance_matrix(),
-        ContainsSubstring("'all-missing' (index 1) is entirely NaN"));
+        ContainsSubstring("'all-missing' (index 1) has no observed value"));
       CHECK_FALSE(prob.is_distance_matrix_filled());
       // Rejected before the matrix is allocated: no pair was computed.
       CHECK(prob.distance_matrix().count_computed() == 0);
@@ -209,4 +209,39 @@ TEST_CASE("Problem: No NaN with Error strategy works normally", "[problem][missi
 
   const double d = prob.dist_by_ind(0, 1);
   REQUIRE(d > 0.0);
+}
+
+// ZeroCost and AROW give such a series distance 0 to every other: it would be every cluster's best medoid.
+TEST_CASE("Problem: a series with no observed value is refused under every missing-data strategy",
+          "[problem][missing]")
+{
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  for (const auto missing : { dtwc::core::MissingStrategy::ZeroCost, dtwc::core::MissingStrategy::AROW,
+                              dtwc::core::MissingStrategy::Interpolate }) {
+    dtwc::Data data;
+    data.p_vec = { { 0.0, 1.0, 2.0 }, { nan, nan, nan }, { 2.0, 1.0, 0.0 } };
+    data.p_names = { "ordinary", "all-missing", "reverse" };
+    dtwc::Problem prob;
+    prob.set_data(std::move(data));
+    prob.set_missing_strategy(missing);
+    prob.set_verbose(false);
+    REQUIRE_THROWS_WITH(prob.fill_distance_matrix(),
+                        ContainsSubstring("'all-missing' (index 1) has no observed value")
+                          && ContainsSubstring("drop the series"));
+    CHECK(prob.distance_matrix().count_computed() == 0);
+  }
+
+  // Two channels, one of them dead: AROW takes every step as missing, ZeroCost still reads the other channel.
+  dtwc::Data data;
+  data.ndim = 2;
+  data.p_vec = { { 0, 0, 1, 1 }, { nan, 1, nan, 2 }, { 9, 9, 9, 9 } };
+  data.p_names = { "ordinary", "one-channel", "far" };
+  dtwc::Problem prob;
+  prob.set_data(std::move(data));
+  prob.set_verbose(false);
+  prob.set_missing_strategy(dtwc::core::MissingStrategy::AROW);
+  REQUIRE_THROWS_WITH(prob.fill_distance_matrix(), ContainsSubstring("'one-channel' (index 1) has no observed value"));
+  prob.set_missing_strategy(dtwc::core::MissingStrategy::ZeroCost);
+  REQUIRE_NOTHROW(prob.fill_distance_matrix());
+  CHECK(prob.dist_by_ind(1, 2) == 15.0); // |1 - 9| + |2 - 9|
 }

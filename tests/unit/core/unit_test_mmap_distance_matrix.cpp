@@ -324,7 +324,7 @@ TEST_CASE("Writing a matrix over the file it maps flushes it in place", "[Distan
     m.set(2, 0, 9.5);
     REQUIRE_NOTHROW(m.write(tmp, fingerprint));
     REQUIRE(m.is_mapped());
-    REQUIRE_FALSE(fs::exists(fs::path(tmp).concat(".tmp")));
+    REQUIRE_FALSE(dtwc::test_support::holds_temporary(tmp_dir.path));
     m.set(2, 1, 3.0); // still the same mapping
   }
   const auto read_back = DistanceMatrix::read(tmp, 3, fingerprint);

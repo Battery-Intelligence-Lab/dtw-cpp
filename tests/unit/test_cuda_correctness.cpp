@@ -2731,10 +2731,10 @@ TEST_CASE("HG4: a cpu+gpu fill stopped after a slab resumes to the uninterrupted
     configure(resumed);
     REQUIRE(dtwc::load_checkpoint(resumed, saved));
     REQUIRE(resumed.distance_matrix().count_computed() == computed);
-    if (marked)
+    if (marked) // every distance the stopped fill computed; the diagonal stays 0, or the fill refuses the matrix
       resumed.writable_distance_matrix().visit([&](auto *v) {
         for (std::size_t k = 0; k < resumed.distance_matrix().packed_count(); ++k)
-          if (!std::isnan(v[k])) v[k] += 1000;
+          if (v[k] > 0) v[k] += 1000;
       });
     const std::string directory = (scratch.path / (marked ? "marked" : "resumed")).string();
     std::filesystem::copy(saved, directory, std::filesystem::copy_options::recursive);
@@ -2746,7 +2746,7 @@ TEST_CASE("HG4: a cpu+gpu fill stopped after a slab resumes to the uninterrupted
     std::size_t wrong = 0;
     for (std::size_t k = 0; k < resumed.distance_matrix().packed_count(); ++k) {
       double expect = hg4_entry(want, k);
-      if (marked && !std::isnan(hg4_entry(stopped_bytes, k))) expect += 1000.0; // an entry the stopped fill computed
+      if (marked && hg4_entry(stopped_bytes, k) > 0) expect += 1000.0; // a distance the stopped fill computed
       const double value = hg4_entry(got, k);
       wrong += std::memcmp(&value, &expect, sizeof(double)) != 0;
     }

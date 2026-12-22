@@ -21,7 +21,9 @@
 #include <algorithm>  // for std::sort
 #include <charconv>   // for from_chars_result
 #include <cmath>      // for isfinite
+#include <cstdint>
 #include <cstdlib>    // for size_t
+#include <random>     // for random_device
 #include <filesystem> // for operator<<, path, operator/, directory_iterator
 #include <iostream>   // for operator<<, ifstream, basic_ostream, operator>>
 #include <exception>  // for std::exception
@@ -117,6 +119,42 @@ inline void write_text(const fs::path &path, const std::string &text)
   std::ofstream out = open_output(path);
   out << text;
   close_output(out, path);
+}
+
+/// Sixteen random hex digits, for a file name no other writer of the directory uses.
+inline std::string random_suffix()
+{
+  std::random_device source;
+  std::string text(16, '0');
+  for (std::size_t i = 0; i < text.size(); i += 8) {
+    const std::uint32_t draw = source();
+    for (std::size_t digit = 0; digit < 8; ++digit) text[i + digit] = "0123456789abcdef"[(draw >> (4 * digit)) & 15];
+  }
+  return text;
+}
+
+/// Refuse a Problem or run name that cannot be part of a file name: a separator would write outside the directory, and
+/// on Windows ':' writes into an NTFS alternate data stream and the others name no file.
+inline void require_file_name(std::string_view name)
+{
+  for (const char c : name) {
+    bool refused = c == '/' || c == '\\';
+#ifdef _WIN32
+    refused = refused || static_cast<unsigned char>(c) < 0x20 || std::string_view(":*?\"<>|").find(c) != std::string_view::npos;
+#endif
+    if (refused)
+      throw InvalidInput("The name '" + std::string(name) + "' holds '" + c
+                         + "', which a file name cannot; rename the Problem or the run (--name).");
+  }
+}
+
+/// Throw IOError naming `what` unless a file can be created in the existing `directory`.
+inline void require_writable_directory(const fs::path &directory, const std::string &what)
+{
+  const fs::path probe = directory / (".dtwc-probe-" + random_suffix());
+  if (!std::ofstream(probe)) throw IOError(what + " is not writable: no file can be created in it.");
+  std::error_code ec;
+  fs::remove(probe, ec);
 }
 
 /**

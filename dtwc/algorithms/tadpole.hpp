@@ -20,8 +20,9 @@
  *       LB(i,j) ≥ dc  ⇒  d(i,j) ≥ dc  ⇒  NOT a neighbour   (skip DTW)
  *       UB(i,j) <  dc  ⇒  d(i,j) <  dc ⇒  IS  a neighbour   (skip DTW)
  *       otherwise                       compute exact DTW.
- *   These hold in exact arithmetic; agreement with the brute-force path when a
- *   rounded bound lands at dc (or at the δ stage's best) is not proved.
+ *   These hold in exact arithmetic. A UB within rounding of dc decides nothing (the
+ *   exact distance does); agreement with the brute-force path when a rounded bound
+ *   lands at the δ stage's best is not proved.
  *   The Gaussian kernel Σ exp(-(d/dc)²) is deliberately not used because it
  *   requires every exact distance.
  *
@@ -38,8 +39,12 @@
 #include "../core/clustering_result.hpp"
 #include "../core/dtw_options.hpp"
 #include "../core/storage.hpp"
+#include "../base/error.hpp"
 
+#include <cmath>
 #include <cstddef>
+#include <limits>
+#include <string>
 
 namespace dtwc {
 
@@ -71,6 +76,14 @@ struct TADPoleStats {
   }
 };
 
+/// A dc is a positive, finite distance, or negative for tadpole_auto_dc(); 0, NaN and +inf are refused by name.
+inline void require_tadpole_dc(double dc, const char *where)
+{
+  if (dc < 0.0 || (dc > 0.0 && dc <= std::numeric_limits<double>::max())) return;
+  throw InvalidInput(std::string(where) + ": dc must be a positive, finite distance, or negative for automatic; got "
+                     + (std::isnan(dc) ? "NaN." : dc > 0.0 ? "+inf." : "0."));
+}
+
 /**
  * @brief TADPole density-peaks clustering with conditionally admissible LB/UB
  *        DTW pruning.
@@ -78,7 +91,8 @@ struct TADPoleStats {
  * @param prob        Problem with data loaded. Does NOT call fill_distance_matrix();
  *                    the whole point is to avoid the full matrix.
  * @param n_clusters  Number of clusters k (top-k points by γ = ρ·δ become centers).
- * @param dc          Cutoff distance for the density kernel (must be > 0).
+ * @param dc          Cutoff distance for the density kernel, in the units of the DTW distances: a series' density is
+ *                    the number of others closer than dc. Negative: tadpole_auto_dc().
  * @param prune       true  → apply LB/UB pruning when admissible (Standard L1
  *                    univariate float64 DTW with MissingStrategy::Error and an
  *                    unfilled float64 distance matrix; unequal-length pairs and
@@ -88,7 +102,8 @@ struct TADPoleStats {
  * @param stats       If non-null, receives the pruning ledger.
  * @return core::ClusteringResult: labels[i] ∈ [0,k), medoid_indices = the k
  *         density-peak centers, total_cost = Σ_i d(i, its center).
- * @throws InvalidInput on n_clusters ∉ [1, N] or dc ≤ 0.
+ * @throws InvalidInput on n_clusters ∉ [1, N]; on a dc that is 0, NaN or +inf; and, for a given dc and
+ *         1 < n_clusters < N, when no series has a neighbour closer than it.
  *
  * @note Writes the result back into `prob` (`clusters_ind`, `centroids_ind`,
  *       `n_clusters`) via `prob.set_result(...)`.
@@ -104,6 +119,9 @@ core::ClusteringResult tadpole(Problem& prob, index_t n_clusters, double dc,
  *   evenly spaced subset of `min(N, 64)` series across `[0, N)` (no RNG), compute
  *   their exact pairwise DTW distances, and return the `percentile`-th percentile.
  *   These subsample DTWs are counted honestly if a caller tracks the budget.
+ *   With M sampled distances in ascending order and N series, the index taken is at
+ *   least ceil(2 (M − 1) / N), about two neighbours a series, so that small data has
+ *   neighbours; a value tied with the smallest gives way to the next larger one.
  *
  * @param prob        Problem with data loaded.
  * @param percentile  Target percentile in (0, 100). Default 2.0.

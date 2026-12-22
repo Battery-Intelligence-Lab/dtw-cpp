@@ -249,6 +249,12 @@ bool all_computed_in(const T *values, size_t n, size_t rows, Precision width, st
                            + "; no distance is negative (a Problem's Soft-DTW distance is the divergence, "
                              "sdtw(x, y) - (sdtw(x, x) + sdtw(y, y)) / 2)."
                            + (negative_way_out.empty() ? "" : " ") + std::string(negative_way_out));
+      } else if (i == j && d != 0) {
+        std::array<char, 32> text{};
+        char *const end = std::to_chars(text.data(), text.data() + text.size(), d).ptr;
+        throw InvalidInput(std::string(where) + ": the distance of series " + std::to_string(i) + " to itself is "
+                           + std::string(text.data(), end)
+                           + "; it must be 0. Set the diagonal of a supplied matrix to 0 (NumPy: np.fill_diagonal(D, 0)).");
       }
     }
   return all;
@@ -557,21 +563,28 @@ size_t DistanceMatrix::highest_written_row(size_t floor_row) const noexcept
 void DistanceMatrix::write_full_atomic(const fs::path &path, const fingerprint_type &fingerprint,
                                        size_t rows_to_record) const
 {
+  // A name of this writer's own: two processes saving to one path must not write into one temporary.
   fs::path temporary = path;
-  temporary += ".tmp";
-  {
-    auto out = open_output(temporary, std::ios::binary | std::ios::trunc);
-    const Header header = header_for(n_, fingerprint, width_, rows_to_record);
-    out.write(reinterpret_cast<const char *>(&header), sizeof header);
-    visit([&](const auto *values) {
-      out.write(reinterpret_cast<const char *>(values), static_cast<std::streamsize>(packed_count() * value_bytes(width_)));
-    });
-    close_output(out, temporary);
+  temporary += "." + random_suffix() + ".tmp";
+  try {
+    {
+      auto out = open_output(temporary, std::ios::binary | std::ios::trunc);
+      const Header header = header_for(n_, fingerprint, width_, rows_to_record);
+      out.write(reinterpret_cast<const char *>(&header), sizeof header);
+      visit([&](const auto *values) {
+        out.write(reinterpret_cast<const char *>(values), static_cast<std::streamsize>(packed_count() * value_bytes(width_)));
+      });
+      close_output(out, temporary);
+    }
+    flush_to_device(temporary);
+    std::error_code ec;
+    fs::rename(temporary, path, ec);
+    if (ec) throw IOError("Cannot rename " + shown(temporary) + " to " + shown(path) + ": " + ec.message());
+  } catch (...) {
+    std::error_code ignored;
+    fs::remove(temporary, ignored);
+    throw;
   }
-  flush_to_device(temporary);
-  std::error_code ec;
-  fs::rename(temporary, path, ec);
-  if (ec) throw IOError("Cannot rename " + shown(temporary) + " to " + shown(path) + ": " + ec.message());
 }
 
 void DistanceMatrix::write(const fs::path &path, const fingerprint_type &fingerprint) const

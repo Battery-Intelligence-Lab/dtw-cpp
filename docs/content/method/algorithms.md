@@ -41,11 +41,13 @@ sweeps are needed even at large $k$.
 
 OneBatchPAM draws one fixed evaluation batch $B$ of size $m$ without replacement and keeps all $N$ series eligible as candidate medoids, reducing the distance table and memory to $O(Nm)$. When `batch_size = -1` (auto), it picks:
 
-$$m = \min\!\big(N,\; \max\big(64,\; 20\lceil\log_2(N + 1)\rceil\big)\big),$$
+$$m = \max\!\Big(k,\; \min\!\big(N,\; \max\big(64,\; 20\lceil\log_2(N + 1)\rceil\big)\big)\Big).$$
 
-requiring $m \ge k$ when an explicit positive batch size is supplied. Table construction runs in parallel across rows using packed $W$-lane SIMD panels (pre-packed up to 64 MiB when series reside in RAM without `--ram-limit`).
+An explicit batch size must be at least $k$; one above $N$ means $N$. Table construction runs in parallel across rows using packed $W$-lane SIMD panels (pre-packed up to 64 MiB when series reside in RAM without `--ram-limit`).
 
-Following de Mathelin et al. (AAAI 2025) and Loog (2012) nearest-neighbour importance weighting (NNIW), finite raw distances $d_{i,j}$ are divided by the finite table maximum $S$ (or $1$ if zero), a sampled point's self-entry is assigned normalised $1$ (keeping all batch candidates finite during FastPAM swaps), and each batch column $j \in B$ is weighted by $w_j = |V_j| / (N/m)$, where $|V_j|$ is the count of series nearest to $j$. Final assignment to out-of-batch medoids uses packed SIMD lanes where supported.
+Following de Mathelin et al. (AAAI 2025) and Loog (2012) nearest-neighbour importance weighting (NNIW), finite raw distances $d_{i,j}$ are divided by the finite table maximum $S$ (or $1$ if zero), the sampled diagonal stays $d(c,c) = 0$, and each batch column $j \in B$ is weighted by $w_j = |V_j| / (N/m)$, where $|V_j|$ is the count of series nearest to $j$. Final assignment to out-of-batch medoids uses packed SIMD lanes where supported.
+
+A distance matrix already filled or supplied is neither read nor changed: the table is computed from the series.
 
 **CLI:** `dtwc_cl -i data.csv -k 5 --method onebatch --batch-size 200`
 
@@ -53,7 +55,7 @@ Following de Mathelin et al. (AAAI 2025) and Loog (2012) nearest-neighbour impor
 
 CLARA (Clustering Large Applications) scales k-medoids to large datasets by running FastPAM on random subsamples of size $s \ll N$, then assigning all $N$ points to the best medoids found. This avoids computing the full $O(N^2)$ distance matrix.
 
-Assignment uses the `Problem`'s configured DTW function directly (packed CPU SIMD lanes or `cuda::compute_medoid_argmin_cuda` on CUDA). A pre-existing dense or memory-mapped parent distance cache is neither consulted nor modified; FastCLARA results therefore cannot depend on injected cache contents. During the assignment pass, per-sample labels use compact `uint8_t` ($k \le 256$) or `uint16_t` ($k \le 65536$) storage before copying the winning subsample's labels.
+Assignment uses the `Problem`'s configured DTW function directly (packed CPU SIMD lanes or `cuda::compute_medoid_argmin_cuda` on CUDA). A dense or memory-mapped distance matrix of the parent `Problem` is neither consulted nor modified, so a supplied matrix does not change the result, unless `sample_size` >= $N$: then FastCLARA is one FastPAM run on that matrix. During the assignment pass, per-sample labels use compact `uint8_t` ($k \le 256$) or `uint16_t` ($k \le 65536$) storage before copying the winning subsample's labels.
 
 In `dtwc_cl`, FastCLARA is also the one method that streams a Parquet or Arrow IPC file's series in chunks when they do not fit the memory budget (`--ram-limit`, the run's soft budget: 0, the default, plans for 90 % of the memory available); every other method that cannot fit under an explicit limit is refused with an error. The limit, the memory plan and the streaming rules are on the [CLI page](../../getting-started/cli/).
 
@@ -178,21 +180,27 @@ LR-core is the in-tree exact $p$-median route ([mathematical derivation](../../m
 
 TADPole implements density-peaks clustering (Rodriguez & Laio 2014; Begum et al. 2015) with admissible upper/lower-bound pruning.
 
-For each point $i$ against cutoff radius $d_c > 0$, under the deterministic strict density order $a \succ_{\rho} b \iff (\rho_a > \rho_b) \lor (\rho_a = \rho_b \land a < b)$:
+The cutoff $d_c > 0$ (`dc`) is a distance, in the units of the DTW distances between the series. For each point $i$, under the deterministic strict density order $a \succ_{\rho} b \iff (\rho_a > \rho_b) \lor (\rho_a = \rho_b \land a < b)$:
 
 $$\rho_i = |\{j \ne i : d(i, j) < d_c\}|, \qquad \delta_i = \min_{j :\, j \succ_{\rho} i} d(i, j) \quad (\delta_{\text{densest}} = \max_{j \ne \text{densest}} \delta_j), \qquad \gamma_i = \rho_i \cdot \delta_i.$$
 
-The top-$k$ points by $\gamma_i$ become cluster centres; every remaining point inherits its nearest higher-density neighbour's label in a single descending-$\rho$ pass. When `dc` is omitted in `dtwc_cl` or `tadpole_auto_dc`, DTWC++ takes a stratified subsample of $\min(N, 64)$ evenly spaced indices across $[0, N)$ and selects the 2nd percentile of their pairwise distances (or the smallest positive distance on ties).
+The top-$k$ points by $\gamma_i$ become cluster centres; every remaining point inherits its nearest higher-density neighbour's label in a single descending-$\rho$ pass. When `dc` is omitted (or negative), DTWC++ takes $\min(N, 64)$ evenly spaced series across $[0, N)$, sorts their $M$ pairwise distances and takes the one at index
+
+$$\min\!\Big(M - 1,\; \max\big(\lfloor 0.02\,(M - 1) \rfloor,\; \lceil 2\,(M - 1) / N \rceil\big)\Big),$$
+
+the 2nd percentile, but no lower than about two neighbours a series; a value tied with the smallest sampled distance gives way to the next larger one. From $N = 101$ the percentile decides.
+
+**Limits.** With groups of only two to four series the automatic cutoff often misses them: check the labels, or pass `dc`. A given `dc` that leaves every series without a neighbour is refused when $1 < k < N$, as every $\gamma_i$ would be 0.
 
 When no distance matrix is pre-filled, TADPole does **not** allocate a full dense matrix: Stage 1 stores only unevaluated-by-bounds exact pairs in sparse sorted per-row vectors (`upper_cache[i]` and mirrored `lower_cache[j]`) plus up to 16 tight diagonal upper-bound seeds (`diagonal_ub_l1 < dc`) per row (`upper_ub` / `lower_ub`) to seed Stage 2's `best` bound. Note that `dtwc_cl`'s memory planner conservatively reserves worst-case pair flags/cache memory in RAM and never memory-maps TADPole caches.
 
 Pruning activates for finite, nonempty, equal-length univariate Standard-L1 pairs with `float64` series/matrix, no missing-data strategy, and integer-representable lengths (other pairs fall back cleanly to exact evaluation):
-- Stage 1 checks the $O(1)$ two-endpoint bound `lb_kim_l1 >= dc`, then cascading two-sided `LB_Keogh` (`lb_keogh_at_least >= dc`), then diagonal `UB < dc`; only straddling pairs run exact DTW.
+- Stage 1 checks the $O(1)$ two-endpoint bound `lb_kim_l1 >= dc`, then cascading two-sided `LB_Keogh` (`lb_keogh_at_least >= dc`), then diagonal `UB < dc` by more than the rounding of the two sums; the other pairs run exact DTW.
 - Stage 2 seeds `best` from Stage 1's exact cache and `UB` seeds, then prunes candidates with `lb_kim_l1` and cascading `lb_keogh_at_least` / `lb_keogh_greater`.
 
 Under full DTW (`band == -1`), TADPole constructs global min/max envelopes (`env_band = series.size()`). The proof and call-site oracle are in the [D2 derivation](https://github.com/Battery-Intelligence-Lab/dtw-cpp/blob/main/docs/derivations/02-envelopes-lb-keogh.md).
 
-**CLI:** `dtwc_cl -i data.csv -k 5 --method tadpole --dc 2.0`
+**CLI:** `dtwc_cl -i data.csv -k 5 --method tadpole` (automatic cutoff; `--dc <distance>` to set it)
 
 ## DTW Barycentres & Barycentre k-Means
 
@@ -210,6 +218,7 @@ Lloyd-style clustering over sequence-valued barycentres:
 - Seeds $k$ initial centres via squared-DTW $D^2$ (k-means++) sampling, linearly resampling each chosen series to `target_length` (`-1` keeps the sampled series' length).
 - Assigns every series to its nearest centre using OpenMP and SIMD `PackedLanesPanel` blocks (`SquaredL2`, unbanded).
 - Repairs any empty cluster deterministically in cluster order using the currently worst-represented point (preserving $k$ centres), then updates each non-empty cluster centre via `compute_barycenter` (parallelised across centres when total DP scratch fits the ~64 MiB budget).
+- With `SoftDTW` and $k$ close to $N$, a repaired cluster can stay empty, as the Soft-DTW centre of one series is a smoothed curve: check `converged`.
 
 ## Algorithm Comparison
 
@@ -222,7 +231,7 @@ Lloyd-style clustering over sequence-valued barycentres:
 | Lloyd's (`kmedoids`) | Local optimum | Uses configured distance storage | Dense; $O(\sum_c \lvert C_c \rvert^2)$ updates | Simple assignment/update |
 | MIP | Certified when solved to optimality | $O(N^2)$ distance storage + CSC ($N$ binary, $N^2-N$ continuous) | Dense ($N \lesssim 26{,}750$) | Solver-backed exact result |
 | LR-core | Certified or loud failure | $O(N^2)$ packed/mmapped distance storage | Dense or `.dtwm` | Large exact instances |
-| TADPole | Exact-arithmetic identity (supported contract) | Sparse per-row exact caches + up to 16 UB seeds + envelopes (CLI conservatively plans worst-case RAM) | Density/cutoff search | Admissible pair pruning |
+| TADPole | Density peaks; pruning keeps the unpruned result in exact arithmetic | Sparse per-row exact caches + up to 16 UB seeds + envelopes (CLI conservatively plans worst-case RAM) | Density/cutoff search | Admissible pair pruning |
 | Barycentre k-means | Local optimum | $O(N + kL)$ (plus bounded $\le 64$ MiB DP scratch) | Matrix-free | Sequence-centroid averages |
 
 

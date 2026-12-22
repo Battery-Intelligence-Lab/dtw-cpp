@@ -26,6 +26,7 @@ CheckpointOptions &CheckpointOptions::set_directory(const fs::path &path)
 fs::path detail::checkpoint_path_fs(const Problem &prob, const fs::path &directory)
 {
   const std::string &name = prob.name();
+  require_file_name(name);
   return directory / utf8_to_path(name.empty() ? "distances.dtwm" : name + ".dtwm");
 }
 

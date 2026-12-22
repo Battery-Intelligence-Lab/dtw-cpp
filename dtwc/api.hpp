@@ -120,7 +120,8 @@ Dataset load(const std::filesystem::path &, index_t, std::same_as<char> auto,
 Dataset load(Dataset::series_type, index_t, std::same_as<char> auto,
              std::string_view = "") = delete;
 
-/** The owning result of a Tier-1 clustering call. */
+/** The owning result of a Tier-1 clustering call. score(), save() and distance_matrix() fill the distance
+ *  matrix a matrix-free method left empty: share a Result between threads only once it is filled. */
 class Result
 {
 public:

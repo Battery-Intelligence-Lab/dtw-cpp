@@ -46,9 +46,9 @@ inline std::vector<index_t> positions_in(const std::vector<index_t> &sorted, con
 /**
  * The in-RAM route's checks of the series it clusters (Problem::validate_fill_request), on rows read from the file:
  * rows() refuses an empty series, a value no distance is defined for (+-inf, and NaN unless the missing strategy
- * takes it) and under Interpolate a series entirely NaN, each an InvalidInput naming the row; band() refuses a band
- * narrower than the length difference of the shortest and the longest rows rows() has seen (in time steps, as the
- * in-RAM check counts them), the first of each. A team of readers checks each batch in a RowCheck of its own and
+ * takes it) and under a missing-data strategy a series entirely NaN, each an InvalidInput naming the row; band()
+ * refuses a band narrower than the length difference of the shortest and the longest rows rows() has seen (in time
+ * steps, as the in-RAM check counts them), the first of each. A team of readers checks each batch in a RowCheck of its own and
  * merge()s them in batch order: the first of each again.
  */
 class RowCheck
@@ -76,8 +76,7 @@ public:
       if (verdict == dtwc::detail::SeriesVerdict::Refused)
         dtwc::detail::refuse_series_unusable(data, i, name(), "fast_clara", nan_is_missing);
       if (verdict == dtwc::detail::SeriesVerdict::EntirelyNaN)
-        throw InvalidInput("fast_clara: " + name() + " is entirely NaN, so MissingStrategy::Interpolate has "
-                           "nothing to interpolate from. Use ZeroCost or AROW, or drop the series.");
+        throw InvalidInput(unobserved_series_message("fast_clara", name()));
       if (length < shortest_.length) shortest_ = { length, row, std::string(data.name(i)) };
       if (length > longest_.length) longest_ = { length, row, std::string(data.name(i)) };
     }

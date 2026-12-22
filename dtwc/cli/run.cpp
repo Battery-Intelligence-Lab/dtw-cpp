@@ -683,6 +683,10 @@ void validate_run_config(RunContext &ctx)
   if (!ctx.data) ctx.format = format_of(ctx.input);
   require_input_options_apply(config, ctx.format);
 
+  // Before anything is computed: a name that cannot name the files to write is refused here, a directory that takes no
+  // file just below.
+  if (!config.output.empty() || !config.checkpoint.empty()) require_file_name(run_name(config));
+
   const fs::path checkpoint_dir = utf8_to_path(config.checkpoint);
   if (!config.checkpoint.empty()) {
     std::error_code ec;
@@ -691,12 +695,14 @@ void validate_run_config(RunContext &ctx)
       throw IOError("--checkpoint '" + config.checkpoint + "' is not a usable directory ("
                     + (ec ? ec.message() : std::string("not a directory"))
                     + "); pass a directory path (it is created if missing), or omit --checkpoint.");
+    require_writable_directory(checkpoint_dir, "--checkpoint '" + config.checkpoint + "'");
   }
   ctx.output = utf8_to_path(config.output);
   if (!config.output.empty()) {
     std::error_code ec;
     fs::create_directories(ctx.output, ec);
     if (ec) throw IOError("--output '" + config.output + "' cannot be created: " + ec.message());
+    require_writable_directory(ctx.output, "--output '" + config.output + "'");
   }
 }
 

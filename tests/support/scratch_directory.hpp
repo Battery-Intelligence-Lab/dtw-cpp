@@ -28,6 +28,14 @@
 
 namespace dtwc::test_support {
 
+/// Whether `directory` holds a file ending in .tmp, a writer's temporary left behind.
+inline bool holds_temporary(const std::filesystem::path &directory)
+{
+  for (const auto &entry : std::filesystem::directory_iterator(directory))
+    if (entry.path().extension() == ".tmp") return true;
+  return false;
+}
+
 /// An empty directory under the system temporary directory, removed with the object.
 /// `stem` names the case in the directory name and must not contain a separator.
 struct ScratchDirectory

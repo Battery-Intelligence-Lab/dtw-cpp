@@ -550,3 +550,79 @@ TEST_CASE("TADPole: a failure in either parallel stage reaches the caller as it 
   REQUIRE(got.labels == expected.labels);
   REQUIRE(got.medoid_indices == expected.medoid_indices);
 }
+
+// 2 % of the 15 sampled distances of six series is the smallest, which no pair is strictly closer than: every density
+// was 0 and the centres series 0 and 1, both of the first group.
+TEST_CASE("TADPole: the automatic dc gives small data neighbours", "[tadpole][dc]")
+{
+  std::vector<std::vector<data_t>> v;
+  for (const double level : { 0.0, 0.1, 0.3, 10.0, 10.15, 10.35 }) v.emplace_back(4, level);
+  Problem prob("small");
+  prob.set_data(Data(std::move(v), std::vector<std::string>{ "a", "b", "c", "d", "e", "f" }));
+  const auto res = algorithms::tadpole(prob, 2, -1.0);
+  CHECK(res.labels == std::vector<index_t>{ res.labels[0], res.labels[0], res.labels[0],
+                                            res.labels[3], res.labels[3], res.labels[3] });
+  CHECK(res.labels[0] != res.labels[3]);
+
+  // Ten distances, six of them the smallest (2): the index for five series, 4, falls on it, so the next larger is taken.
+  Problem tied("tied");
+  tied.set_data(Data(std::vector<std::vector<data_t>>{ { 0, 0 }, { 1, 1 }, { 2, 0 }, { 1, -1 }, { 10, 0 } },
+                     std::vector<std::string>{ "a", "b", "c", "d", "far" }, 2));
+  CHECK(algorithms::tadpole_auto_dc(tied) == 8.0);
+}
+
+TEST_CASE("TADPole: a given dc that leaves every series without a neighbour is refused", "[tadpole][dc]")
+{
+  // One time step of two features: every pair is at L1 distance 2, so no series has a neighbour closer than 2.
+  Problem prob("equidistant");
+  prob.set_data(Data(std::vector<std::vector<data_t>>{ { 0, 0 }, { 1, 1 }, { 2, 0 } },
+                     std::vector<std::string>{ "a", "b", "c" }, 2));
+  REQUIRE_THROWS_MATCHES(algorithms::tadpole(prob, 2, 2.0), InvalidInput,
+                         MessageMatches(StartsWith("tadpole: no series has a neighbour closer than dc = 2,")));
+  CHECK_NOTHROW(algorithms::tadpole(prob, 1, 2.0)); // no centre to choose
+  CHECK_NOTHROW(algorithms::tadpole(prob, 3, 2.0));
+  CHECK_NOTHROW(algorithms::tadpole(prob, 2, -1.0)); // the automatic dc never refuses
+  prob.set_method(Method::TADPole);
+  prob.set_n_clusters(2);
+  CHECK_NOTHROW(prob.cluster()); // which is what a Problem passes on by default
+  for (const double dc : { 0.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity() }) {
+    CAPTURE(dc);
+    CHECK_THROWS_AS(algorithms::tadpole(prob, 2, dc), InvalidInput);
+    CHECK_THROWS_AS(prob.set_tadpole_dc(dc), InvalidInput);
+  }
+}
+
+// A pair at exactly dc is not a neighbour. Its diagonal upper bound can round below the DTW distance, so the pruned
+// route counted it when it took the bound at face value.
+TEST_CASE("TADPole: at a dc equal to a pair's distance, pruned and unpruned runs agree", "[tadpole][admissible][dc]")
+{
+  constexpr std::size_t n = 20, len = 24;
+  const auto make = [] {
+    std::vector<std::vector<data_t>> v(n, std::vector<data_t>(len));
+    std::vector<std::string> names(n);
+    for (std::size_t i = 0; i < n; ++i) {
+      names[i] = "s" + std::to_string(i);
+      for (std::size_t t = 0; t < len; ++t)
+        v[i][t] = std::sin(0.7 * double(t)) + 0.1 * double(i % 5) + 0.001 * std::sin(12.9898 * double(i) + 78.233 * double(t));
+    }
+    Problem prob("tie");
+    prob.set_data(Data(std::move(v), std::move(names)));
+    return prob;
+  };
+  Problem exact = make();
+  exact.fill_distance_matrix();
+  double smallest = std::numeric_limits<double>::max();
+  for (std::size_t i = 0; i < n; ++i)
+    for (std::size_t j = i + 1; j < n; ++j) smallest = std::min(smallest, exact.dist_by_ind(i, j));
+  Problem pa = make(), pb = make();
+  for (std::size_t i = 0; i < n; ++i)
+    for (std::size_t j = i + 1; j < n; ++j) {
+      const double dc = exact.dist_by_ind(i, j);
+      if (dc <= smallest) continue; // no neighbour at all: refused
+      CAPTURE(i, j, dc);
+      const auto pruned = algorithms::tadpole(pa, 3, dc, /*prune=*/true);
+      const auto brute = algorithms::tadpole(pb, 3, dc, /*prune=*/false);
+      CHECK(pruned.labels == brute.labels);
+      CHECK(pruned.medoid_indices == brute.medoid_indices);
+    }
+}

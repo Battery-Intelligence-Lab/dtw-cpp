@@ -92,7 +92,7 @@ TEST_CASE("dtwc_cl --checkpoint-interval publishes and resumes a checkpoint",
   REQUIRE(first.exit_code == 0);
   REQUIRE(first.out.find("No checkpoint in") != std::string::npos);
   REQUIRE(fs::file_size(checkpoint) == checkpoint_bytes);
-  REQUIRE_FALSE(fs::exists(fs::path(checkpoint).concat(".tmp")));
+  REQUIRE_FALSE(dtwc::test_support::holds_temporary(checkpoint_dir));
 
   const CommandResult second = run(argv, scratch.path);
   INFO("stdout:\n" << second.out << "\nstderr:\n" << second.err);
