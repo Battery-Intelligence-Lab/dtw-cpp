@@ -11,14 +11,18 @@
 #ifdef DTWC_HAS_PARQUET
 
 #include "../base/error.hpp"
+#include "../fileOperations.hpp" // path_to_utf8
 
 #include <arrow/api.h>
 
 #include <algorithm>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -78,6 +82,46 @@ inline bool is_parquet_series_column(
   return is_parquet_float(*parquet_series_value_type(type));
 }
 
+/// The columns pandas wrote a frame's index to: the strings of "index_columns" in the JSON it leaves in the schema's
+/// metadata. None without that JSON, and for a RangeIndex, which has no column but an object there. Read here because
+/// the bundled Arrow is built without its JSON reader.
+inline std::vector<std::string> pandas_index_columns(const arrow::Schema &schema)
+{
+  std::vector<std::string> names;
+  const auto metadata = schema.metadata();
+  const int key = metadata == nullptr ? -1 : metadata->FindKey("pandas");
+  if (key < 0) return names;
+  const std::string &json = metadata->value(key);
+  std::size_t at = json.find("\"index_columns\"");
+  if (at != std::string::npos) at = json.find('[', at);
+  if (at == std::string::npos) return names;
+  for (++at; at < json.size() && json[at] != ']' && json[at] != '{'; ++at) {
+    if (json[at] != '"') continue; // the ", " between two names
+    std::string name;
+    while (++at < json.size() && json[at] != '"') {
+      std::u16string units; // \uXXXX in a row: UTF-16, as json.dumps writes what is not ASCII
+      for (; at + 5 < json.size() && json.compare(at, 2, "\\u") == 0; at += 6) {
+        std::uint16_t unit = 0;
+        std::from_chars(json.data() + at + 2, json.data() + at + 6, unit, 16);
+        units += static_cast<char16_t>(unit);
+      }
+      if (!units.empty()) {
+        try {
+          name += path_to_utf8(std::filesystem::path(units));
+        } catch (const std::runtime_error &) { // half a pair: a damaged name, which is no column's
+          name += '\0';
+        }
+        --at; // the loop steps to the character after the last digit
+        continue;
+      }
+      if (json[at] == '\\') ++at; // \" and \\ stand for their second character
+      if (at < json.size()) name += json[at];
+    }
+    if (at < json.size()) names.push_back(std::move(name)); // else the text ends inside it
+  }
+  return names;
+}
+
 /**
  * @brief Where a file's series are, with identical eager and streaming rules.
  *
@@ -86,7 +130,8 @@ inline bool is_parquet_series_column(
  * Float32/Float64 column or list of them decides: a list is one series per row; a scalar is the one series when it is
  * the file's only Float32/Float64 column, and otherwise each row is a series of the row's values in the file's
  * columns, string columns aside, every one of which must then be Float32/Float64 (an IOError names the first that is
- * not). The first string column names the rows of a list or of the rows.
+ * not). The first string column names the rows of a list or of the rows. The index of a pandas frame labels the rows
+ * and is none of these, unless it is a string column.
  */
 inline ParquetSeriesLayout resolve_parquet_layout(
   const std::shared_ptr<arrow::Schema> &schema,
@@ -122,6 +167,14 @@ inline ParquetSeriesLayout resolve_parquet_layout(
         "LargeList<Float32/Float64>");
     layout.samples = { *named };
   } else {
+    // A pandas index is no sample: the one the metadata names, and the unnamed one, whose column keeps its name where
+    // another tool dropped the metadata.
+    const auto index = pandas_index_columns(*schema);
+    std::erase_if(columns, [&](const auto &column) {
+      const std::string &name = name_of(column);
+      return !is_parquet_string(*column.type)
+             && (name.starts_with("__index_level_") || std::find(index.begin(), index.end(), name) != index.end());
+    });
     const auto first = std::find_if(columns.begin(), columns.end(),
                                     [](const auto &column) { return is_parquet_series_column(column.type); });
     if (first == columns.end())

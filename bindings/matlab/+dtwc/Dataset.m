@@ -153,7 +153,8 @@ classdef Dataset < handle
         %   rows, which are not read. The first Float32/Float64 column or list column of them
         %   decides: a list column is one series per row; a scalar column is one series, named by
         %   the file, when it is the file's only Float32/Float64 column, and otherwise each row is
-        %   a series of its values in the file's columns, string columns aside (any other column
+        %   a series of its values in the file's columns, string columns and pandas' unnamed index
+        %   (__index_level_<n>__; parquetinfo does not tell a named one) aside (any other column
         %   is refused, named). The first string column names the rows, a missing name as
         %   series_<FIRST + row - 1>, as are the rows of a file without one. Only the columns
         %   used are read.
@@ -164,6 +165,9 @@ classdef Dataset < handle
             end
             vars = reshape(cellstr(info.VariableNames(min(skipCols, end) + 1:end)), 1, []);
             types = reshape(string(info.VariableTypes(min(skipCols, end) + 1:end)), 1, []);
+            index = startsWith(vars, '__index_level_') & types ~= "string";   % pandas' unnamed index
+            vars(index) = [];
+            types(index) = [];
             floats = ismember(types, ["double", "single"]);
             label = vars(find(types == "string", 1));
             column = '';

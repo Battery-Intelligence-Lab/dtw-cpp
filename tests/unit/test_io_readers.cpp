@@ -534,6 +534,10 @@ TEST_CASE("Parquet: each layout's series and names as Python and MATLAB read the
   const auto one = dtwc::io::read_arrow(fixture("parquet_one_column.parquet"));
   CHECK(one.p_vec == Series{ { 3, 1, 4, 1.5 } });
   CHECK(one.p_names == Names{ "parquet_one_column" });
+  // The unnamed index of a pandas frame, here of floats, is no sample.
+  const auto index = dtwc::io::read_arrow(fixture("parquet_index.parquet"));
+  CHECK(index.p_vec == Series{ { 0, 0.5 }, { 1, 1.5 } });
+  CHECK(index.p_names == Names{ "series_0", "series_1" });
 }
 
 TEST_CASE("Parquet: a sample column neither Float32/Float64 nor a string is refused by name",
@@ -560,6 +564,29 @@ TEST_CASE("Parquet: a sample column neither Float32/Float64 nor a string is refu
   CHECK(dtwc::io::read_arrow(tmp, "", 1).p_vec == std::vector<std::vector<double>>{ { 0.0, 0.5 }, { 1.0, 1.5 } });
   CHECK(dtwc::io::read_arrow(tmp, "t1").p_vec == std::vector<std::vector<double>>{ { 0.5, 1.5 } });
   std::filesystem::remove(tmp);
+}
+
+TEST_CASE("Parquet: the index of a pandas frame is no sample", "[io][parquet]")
+{
+  // pandas writes it as a column like the others and lists it in the JSON it leaves in the schema's metadata.
+  const auto samples = [](const std::string &json) {
+    const auto f64 = arrow::float64();
+    const auto schema = arrow::schema(
+      { arrow::field("t0", f64), arrow::field("t1", f64), arrow::field("stop", f64),
+        arrow::field("Capacity [Ah]", f64), arrow::field("T (\xC2\xB0" "C) \"\xF0\x9F\x94\x8B\"", f64) },
+      arrow::key_value_metadata({ "pandas" }, { json }));
+    return dtwc::io::detail::resolve_parquet_layout(schema, "").samples.size();
+  };
+  CHECK(samples(R"({"index_columns": [], "columns": []})") == 5);
+  CHECK(samples(R"({"index_columns": ["stop"], "columns": []})") == 4);
+  CHECK(samples(R"({"columns":[],"index_columns":["stop"]})") == 4); // JSON without spaces, in another order
+  CHECK(samples(R"({"index_columns": ["Capacity [Ah]", "T (\u00b0C) \"\ud83d\udd0b\""], "columns": []})") == 3);
+  // A RangeIndex has no column; pandas describes it by an object, whose keys are no columns.
+  CHECK(samples(R"({"index_columns": [{"kind": "range", "name": null, "start": 0, "stop": 2, "step": 1}]})") == 5);
+  // Text that is cut short or damaged names nothing, and reading it ends.
+  for (const char *json : { "", "{", R"({"index_columns")", R"({"index_columns": ["stop)", R"({"index_columns": ["\)", R"({"index_columns": ["\u1)",
+                            R"({"index_columns": ["stop\ud83d"]})" }) // half of a character above U+FFFF
+    CHECK(samples(json) == 5);
 }
 
 // The streamed nearest-medoid assignment runs in parallel over each chunk (more

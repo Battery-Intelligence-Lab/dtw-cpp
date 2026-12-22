@@ -69,13 +69,24 @@ def _import_pyarrow():
 # Reading series (dtwcpp.load)
 # ---------------------------------------------------------------------------
 
+def _pandas_index(schema):
+    """The columns pandas wrote a frame's index to: those its metadata lists (a RangeIndex, an object there, has
+    none), and the unnamed one, whose column keeps its name where another tool dropped the metadata."""
+    try:
+        listed = (schema.pandas_metadata or {}).get("index_columns", [])
+    except (ValueError, AttributeError):  # not the JSON pandas writes: as if there were none
+        listed = []
+    return {name for name in schema.names if name in listed or name.startswith("__index_level_")}
+
+
 def _parquet_layout(schema, skip_cols):
     """Where a Parquet file's series are, by the C++ reader's rule
     (``resolve_parquet_layout``, dtwc/io/parquet_schema.hpp): ``"one"`` (its one
     Float32/Float64 column is one series), ``"list"`` (a series per row of a list
     column) or ``"rows"`` (each row a series of its values in the file's columns,
-    string columns aside), the sample fields, and the first string field, which
-    names the rows of the last two. ``skip_cols`` drops the leading columns."""
+    string columns and a pandas index aside), the sample fields, and the first
+    string field, which names the rows of the last two. ``skip_cols`` drops the
+    leading columns."""
     import pyarrow as pa
     from dtwcpp import IOError as DtwcIOError
 
@@ -88,7 +99,8 @@ def _parquet_layout(schema, skip_cols):
     def is_list(kind):
         return (pa.types.is_list(kind) or pa.types.is_large_list(kind)) and is_float(kind.value_type)
 
-    fields = list(schema)[skip_cols:]
+    index = _pandas_index(schema)
+    fields = [field for field in list(schema)[skip_cols:] if is_string(field.type) or field.name not in index]
     label = next((field for field in fields if is_string(field.type)), None)
     first = next((field for field in fields if is_float(field.type) or is_list(field.type)), None)
     if first is None:
@@ -513,16 +525,63 @@ def _is_string(pa, kind):
     return pa.types.is_string(kind) or pa.types.is_large_string(kind)
 
 
-def _names_and_samples(pa, schema, name_column=None):
-    """The column that names a Parquet file's rows (``name_column``, else the first string column, as
-    :func:`dtwcpp.load` takes it, else None) and the columns that hold samples: string columns and a pandas
-    index aside."""
-    not_samples = [f.name for f in schema if _is_string(pa, f.type)]
-    if name_column is None:
-        name_column = next(iter(not_samples), None)
-    index = (schema.pandas_metadata or {}).get("index_columns", [])  # a RangeIndex is a dict, and no column
-    not_samples += [name_column, *(column for column in index if isinstance(column, str))]
-    return name_column, [f.name for f in schema if f.name not in not_samples]
+def _is_list(pa, kind):
+    return pa.types.is_list(kind) or pa.types.is_large_list(kind)
+
+
+def _sample_columns(pa, schema, label):
+    """The columns that hold a Parquet file's samples, by the rule of :func:`dtwcpp.load`: its first list column,
+    its one floating-point column, or all but ``label``, the string columns and a pandas index, which must then
+    all be floating-point, or an integer id would be read as a time step. Unlike there, a file without
+    floating-point values gives its other numbers, and a list of integers comes before a single scalar column."""
+    def floating(field):
+        return pa.types.is_floating(field.type.value_type if _is_list(pa, field.type) else field.type)
+
+    index = _pandas_index(schema)
+    numbers = [f for f in schema if f.name != label and f.name not in index and not _is_string(pa, f.type)]
+    samples = [f for f in numbers if floating(f)] or numbers
+    if not samples:
+        raise ValueError(f"no column holds samples; the file has {schema.names}.")
+    lists = [f.name for f in (numbers if len(samples) == 1 else samples) if _is_list(pa, f.type)]
+    if lists:
+        return lists[:1]
+    if 1 < len(samples) < len(numbers):
+        other = next(f for f in numbers if not floating(f))
+        raise ValueError(
+            f"column '{other.name}' is {other.type} among floating-point columns, so it looks like a label, not a "
+            "time step: name it as name_column (dtwc-convert: --name-column), or leave it out.")
+    return [f.name for f in samples]
+
+
+def _parquet_series(path, columns=None, name_column=None):
+    """A Parquet file's series as float64, a null as NaN, and their names: the reader of
+    :func:`load_dataset_parquet` and dtwc-convert. Without ``columns``, :func:`_sample_columns` finds the samples,
+    and without ``name_column`` the first string column names the rows. One column of numbers is one series,
+    named by the file, unless ``name_column`` names its rows."""
+    pa, pq = _import_pyarrow()
+    schema = pq.read_schema(os.fspath(path))
+    missing = [name for name in [*(columns or []), name_column] if name and name not in schema.names]
+    if missing:
+        raise ValueError(f"column(s) {missing} not found in '{path}'; it has {schema.names}.")
+    label = name_column or next((f.name for f in schema if _is_string(pa, f.type)), None)
+    samples = columns or _sample_columns(pa, schema, label)
+    table = pq.read_table(os.fspath(path), columns=list(dict.fromkeys([*samples, *([label] if label else [])])))
+    kind = schema.field(samples[0]).type
+    if len(samples) == 1 and not _is_list(pa, kind) and not name_column:
+        return table.column(samples[0]).to_numpy().astype(np.float64)[None, :], [Path(path).stem]
+    labels = table.column(label).to_pylist() if label else [None] * table.num_rows
+    names = [f"series_{i}" if name is None else str(name) for i, name in enumerate(labels)]
+    if not _is_list(pa, kind):
+        return np.column_stack([table.column(name).to_numpy() for name in samples]).astype(np.float64, copy=False), names
+    if pa.types.is_nested(kind.value_type):
+        raise ValueError(f"column '{samples[0]}' is {kind}; each row must be one list of numbers.")
+    if table.column(samples[0]).null_count:
+        raise ValueError(f"column '{samples[0]}' holds a NULL series; fill or drop it.")
+    series = []
+    for chunk in table.column(samples[0]).chunks:
+        values, ends = chunk.values.to_numpy(zero_copy_only=False), chunk.offsets.to_numpy()
+        series += [np.array(values[a:b], dtype=np.float64) for a, b in zip(ends[:-1], ends[1:])]
+    return series, names
 
 
 def load_dataset_parquet(
@@ -535,13 +594,18 @@ def load_dataset_parquet(
     Two layouts are supported:
 
     1. **Columnar (rectangular)** — each column is one time step, each row one
-       series; string columns and a pandas index are not data. Returns
-       ``(ndarray of shape (N, L), list[str] series names)``. This is the format
-       written by :func:`save_dataset_parquet`.
+       series. Returns ``(ndarray of shape (N, L), list[str] series names)``. This
+       is the format written by :func:`save_dataset_parquet`.
     2. **List-column (ragged)** — one column of type ``list<float>`` or
        ``large_list<float>`` holds one variable-length series per row. This is
        what Polars writes when you store a Series-of-arrays. Returns
        ``(list of ndarrays, list[str] series names)``.
+
+    The columns are told apart as :func:`dtwcpp.load` does it. String columns and
+    the index of a pandas frame are not samples. A file's only floating-point
+    column is one series, a ``(1, L)`` array named by the file, whatever integer
+    columns stand beside it; beside several, an integer column is refused. Unlike
+    there, a file of integers is read too, and a null sample is NaN.
 
     Parameters
     ----------
@@ -570,49 +634,16 @@ def load_dataset_parquet(
     ImportError
         If *pyarrow* is not installed.
     ValueError
-        If ``column`` is given but does not exist or is not a list type, or
-        ``name_column`` does not exist.
+        If ``column`` is given but does not exist or is not a list type,
+        ``name_column`` does not exist, or a column is neither a time step nor
+        a name.
     """
-    pa, pq = _import_pyarrow()
-
-    path = Path(path)
-    table = pq.read_table(str(path))
-    schema = table.schema
-
-    def is_list(kind):
-        return pa.types.is_list(kind) or pa.types.is_large_list(kind)
-
-    if name_column is not None and schema.get_field_index(name_column) < 0:
-        raise ValueError(f"name_column '{name_column}' not found in Parquet schema: {schema.names}")
-    name_column, samples = _names_and_samples(pa, schema, name_column)
-    labels = [None] * table.num_rows if name_column is None else table.column(name_column).to_pylist()
-    names_out = [f"series_{i}" if label is None else str(label) for i, label in enumerate(labels)]
-
-    list_col_idx: int | None = None
     if column is not None:
-        idx = schema.get_field_index(column)
-        if idx < 0:
+        pa, pq = _import_pyarrow()
+        schema = pq.read_schema(os.fspath(path))
+        if column in schema.names and not _is_list(pa, schema.field(column).type):
             raise ValueError(
-                f"Column '{column}' not found in Parquet schema: {schema.names}"
-            )
-        ftype = schema.field(idx).type
-        if not is_list(ftype):
-            raise ValueError(
-                f"Column '{column}' has type {ftype}, expected list / large_list. "
+                f"Column '{column}' has type {schema.field(column).type}, expected list / large_list. "
                 f"Drop the `column` argument to use the rectangular layout."
             )
-        list_col_idx = idx
-    else:
-        list_col_idx = next((i for i, f in enumerate(schema) if is_list(f.type)), None)
-
-    if list_col_idx is not None:
-        col = table.column(list_col_idx).to_pylist()
-        if any(s is None for s in col):
-            raise ValueError(f"Column '{schema.field(list_col_idx).name}' holds a NULL series.")
-        series = [np.asarray(s, dtype=np.float64) for s in col]
-        return series, names_out
-
-    if not samples:
-        raise ValueError(f"no column of '{path}' holds samples; it has {schema.names}.")
-    data = np.column_stack([table.column(c).to_numpy() for c in samples]).astype(np.float64, copy=False)
-    return data, names_out
+    return _parquet_series(path, None if column is None else [column], name_column)

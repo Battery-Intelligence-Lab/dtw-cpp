@@ -11,7 +11,9 @@ The C++ reader (tests/unit/test_io_readers.cpp), Python (tests/python/test_io.py
   the id (a, b, c);
 - parquet_list.parquet: a list<double> column, then a string column with a null: a series per row,
   named x, series_1 (the null), z;
-- parquet_one_column.parquet: a string column and one Float64 column: one series, named by the file.
+- parquet_one_column.parquet: a string column and one Float64 column: one series, named by the file;
+- parquet_index.parquet: two Float64 columns, then the one pandas writes a frame's unnamed index to: each
+  row a series of the first two.
 
 Every value is exact in Float32. Run with pyarrow installed: python make_parquet_fixtures.py
 """
@@ -36,3 +38,8 @@ pq.write_table(pa.table({
     "unit": ["s", "s", "s", "s"],
     "v": pa.array([3.0, 1.0, 4.0, 1.5], pa.float64()),
 }), HERE / "parquet_one_column.parquet")
+pq.write_table(pa.table({
+    "t0": pa.array([0.0, 1.0], pa.float64()),
+    "t1": pa.array([0.5, 1.5], pa.float64()),
+    "__index_level_0__": pa.array([7.0, 8.0], pa.float64()),
+}), HERE / "parquet_index.parquet")

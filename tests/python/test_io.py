@@ -152,18 +152,28 @@ def test_reader_corpus_reads_as_dtwc_cl(name, skip_rows, skip_cols, expected):
         ("parquet_rows.parquet", 1, 1, [[1, 1.5, 1.25], [10, 10.5, 10.25]], ["series_0", "series_1"]),
         ("parquet_list.parquet", 0, 0, [[0, 0.5], [2.5, 1, 0.25], [9, 9.5]], ["x", "series_1", "z"]),
         ("parquet_one_column.parquet", 0, 0, [[3, 1, 4, 1.5]], ["parquet_one_column"]),
+        ("parquet_index.parquet", 0, 0, [[0, 0.5], [1, 1.5]], ["series_0", "series_1"]),
     ],
 )
-def test_parquet_layouts_read_as_cpp_and_matlab_read_them(name, skip_cols, skip_rows, series, names):
+def test_parquet_layouts_read_as_cpp_and_matlab_read_them(tmp_path, name, skip_cols, skip_rows, series, names):
     """One file per layout of the Parquet column rule (make_parquet_fixtures.py beside them): the
     series and names tests/unit/test_io_readers.cpp (C++) and test_tier1_route_parity.m (MATLAB)
     expect. Rows of Float32/Float64 columns are named by the string id, which --skip-cols drops;
     a list column's rows by its string column, a null as series_<i>; one float column is one
-    series, named by its file."""
+    series, named by its file; pandas' unnamed index is no sample. load_dataset_parquet and
+    dtwc-convert, which skip nothing, read each file the same."""
     pytest.importorskip("pyarrow")
+    from dtwcpp import convert
     data = dtwcpp.load(_CORPUS / name, skip_cols=skip_cols, skip_rows=skip_rows).as_data()
     assert data.p_vec == series
     assert data.p_names == names
+    if skip_cols or skip_rows:
+        return
+    got, got_names = load_dataset_parquet(_CORPUS / name)
+    assert [list(row) for row in got] == series and got_names == names
+    assert convert.main([str(_CORPUS / name), "-o", str(tmp_path / "x.arrow")]) == 0
+    written = dtwcpp.load(tmp_path / "x.arrow").as_data()
+    assert written.p_vec == series and written.p_names == names
 
 
 def test_parquet_read_refused_memory_is_memory_error_naming_the_file(monkeypatch):
@@ -597,12 +607,39 @@ def test_parquet_rows_are_named_and_read_as_load_does(tmp_path):
     pd = pytest.importorskip("pandas")
     from dtwcpp import convert
     p, out = tmp_path / "ids.parquet", tmp_path / "ids.arrow"
-    pd.DataFrame({"id": ["cellA", None], "t0": [1.0, 2.0], "t1": [3.0, 4.0]}, index=[101, 102]).to_parquet(p)
-    data, names = load_dataset_parquet(p)  # neither the id nor the index is a time step
-    assert names == ["cellA", "series_1"] and data.tolist() == [[1.0, 3.0], [2.0, 4.0]]
+    for index in (pd.Index([101, 102]), pd.Index([0.5, 1.5], name="Capacity [Ah]"), pd.Index([5, 6], name="T (\u00b0C)")):
+        pd.DataFrame({"id": ["cellA", None], "t0": [1.0, 2.0], "t1": [3.0, 4.0]}, index=index).to_parquet(p)
+        data, names = load_dataset_parquet(p)  # neither the id nor the index is a time step
+        assert names == ["cellA", "series_1"] and data.tolist() == [[1.0, 3.0], [2.0, 4.0]]
+        assert convert.main([str(p), "-o", str(out)]) == 0
+        for read in (dtwcpp.load(out).as_data(), dtwcpp.load(p).as_data()):
+            assert list(read.p_names) == names and read.p_vec == data.tolist()
+
+
+def test_parquet_an_integer_id_is_no_time_step(tmp_path):
+    pa, pq = pytest.importorskip("pyarrow"), pytest.importorskip("pyarrow.parquet")
+    from dtwcpp import convert
+    p, out = tmp_path / "ids.parquet", tmp_path / "ids.arrow"
+    pq.write_table(pa.table({"cell": [7, 8], "t0": [1.0, 2.0], "t1": [3.0, 4.0]}), p)
+    for read in (load_dataset_parquet, lambda path: convert.main([str(path), "-o", str(out)])):
+        with pytest.raises(ValueError, match="'cell' is int64 among floating-point columns"):
+            read(p)
+    pq.write_table(pa.table({"t0": [1.0, 2.0], "t1": [3.0, 4.0], "cycles": [[7, 8], [9]]}), p)
+    with pytest.raises(ValueError, match="'cycles' is list<.*int64> among floating-point columns"):
+        load_dataset_parquet(p)
+    pq.write_table(pa.table({"cell": [7, 8], "t0": [1.0, 2.0], "t1": [3.0, 4.0]}), p)
+    assert load_dataset_parquet(p, name_column="cell")[1] == ["7", "8"]
+    assert convert.main([str(p), "-o", str(out), "--name-column", "cell"]) == 0
+    pq.write_table(pa.table({"weight": [0.5, 0.75], "series": [[1, 2, 3], [4, 5]]}), p)
+    assert [list(row) for row in load_dataset_parquet(p)[0]] == [[1, 2, 3], [4, 5]]
+    table = pa.table({"t0": [1.0, 2.0], "t1": [3.0, 4.0]})
+    pq.write_table(table.replace_schema_metadata({"pandas": "{cut short"}), p)
+    assert dtwcpp.load(p).as_data().p_vec == load_dataset_parquet(p)[0].tolist() == [[1.0, 3.0], [2.0, 4.0]]
+    pq.write_table(pa.table({"t0": [1, 2], "t1": [3, 4]}), p)  # integer samples are samples
+    assert load_dataset_parquet(p)[0].tolist() == [[1.0, 3.0], [2.0, 4.0]]
+    pq.write_table(pa.table({"cell": [7, 8], "series": [[1.0, 2.0], [3.0]]}), p)  # the list column holds the series
     assert convert.main([str(p), "-o", str(out)]) == 0
-    read = dtwcpp.load(out).as_data()
-    assert list(read.p_names) == names and read.p_vec == data.tolist()
+    assert dtwcpp.load(out).as_data().p_vec == [[1.0, 2.0], [3.0]]
 
 
 def test_a_ragged_hdf5_dataset_loads_as_a_list(tmp_path):

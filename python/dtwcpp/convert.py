@@ -29,78 +29,16 @@ import numpy as np
 # ---------------------------------------------------------------------------
 
 def _load_parquet(path: Path, columns: list[str] | None, name_col: str | None):
-    """Load from Parquet. Returns (list[np.ndarray], list[str]).
+    """Load from Parquet, as io.load_dataset_parquet reads it. Returns (list[np.ndarray], list[str])."""
+    from dtwcpp.io import _parquet_series
 
-    Handles two Parquet layouts:
-      - Columnar: each column is a timestep, each row is a series
-      - List column: a single column of type List<float64>, each cell is a series
-    """
-    try:
-        import pyarrow as pa
-        import pyarrow.parquet as pq
-    except ImportError:
-        raise ImportError(
-            'pyarrow is required for Parquet input. Install: pip install "dtwcpp[parquet]"'
-        ) from None
-
-    pf = pq.ParquetFile(str(path))
-    schema = pf.schema_arrow
-    missing = [c for c in [*(columns or []), name_col] if c and c not in schema.names]
-    if missing:
-        raise ValueError(f"column(s) {missing} not in the file; it has {schema.names}")
-    from dtwcpp.io import _names_and_samples
-    name_col, samples = _names_and_samples(pa, schema, name_col)
-    all_names: list[str] = []
-    all_series: list[np.ndarray] = []
-
-    # Determine feature columns once from schema
-    feat_cols = samples if columns is None else columns
-
-    # Detect if any feature column is a list type (variable-length series layout)
-    is_list_layout = False
-    if feat_cols:
-        first_type = schema.field(feat_cols[0]).type
-        is_list_layout = pa.types.is_list(first_type) or pa.types.is_large_list(first_type)
-
-    for batch in pf.iter_batches(batch_size=10_000):
-        tbl = batch.to_pydict()
-        n_rows = batch.num_rows
-
-        # Without a name column, and for a null name: series_<i>, as dtwcpp.load names them
-        base = len(all_series)
-        labels = [None] * n_rows if name_col is None else tbl[name_col]
-        all_names.extend(f"series_{base + i}" if v is None else str(v) for i, v in enumerate(labels))
-
-        if is_list_layout:
-            # List column: each cell is already a full series
-            col_name = feat_cols[0]
-            for i in range(n_rows):
-                val = tbl[col_name][i]
-                if val is None:
-                    raise ValueError(
-                        f"NULL found in list column '{col_name}' at row {len(all_series)}. "
-                        "Fill or drop NULLs before conversion.")
-                series = np.array(val, dtype=np.float64)
-                if np.any(~np.isfinite(series)):
-                    raise ValueError(
-                        f"NaN or non-finite value found in series at row {len(all_series)}. "
-                        "Fill or drop non-finite values before conversion.")
-                if series.ndim != 1:
-                    raise ValueError(f"Expected 1D series, got shape {series.shape}")
-                all_series.append(series)
-        else:
-            # Columnar layout: each column is a timestep, vectorize with numpy
-            cols = [np.array(tbl[c], dtype=np.float64) for c in feat_cols]
-            matrix = np.column_stack(cols)  # (n_rows, n_cols)
-            # Check for NaN/NULL/inf (None becomes NaN in numpy)
-            if np.any(~np.isfinite(matrix)):
-                bad = int(np.flatnonzero((~np.isfinite(matrix)).any(axis=1))[0])
-                raise ValueError(
-                    f"NaN/NULL or non-finite value found in series at row {len(all_series) + bad}. "
-                    "Fill or drop non-finite values before conversion.")
-            all_series.extend(matrix)
-
-    return all_series, all_names
+    data, names = _parquet_series(path, columns, name_col)
+    bad = next((row for row, series in enumerate(data) if not np.isfinite(series).all()), None)
+    if bad is not None:
+        raise ValueError(
+            f"NaN/NULL or non-finite value found in series at row {bad}. "
+            "Fill or drop non-finite values before conversion.")
+    return list(data), names
 
 
 def _load_csv(

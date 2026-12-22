@@ -60,7 +60,8 @@ with the installed pyarrow (the `dtwcpp[parquet]` extra; the wheel links no Arro
 C++, and without pyarrow reading raises `ImportError` naming the extra), and
 MATLAB with its own `parquetread` (R2019a or later; the MEX links no Arrow C++).
 The three read a file by one rule, so a file gives the same series and names in
-every language; the eager and the row-group (streaming) readers share it.
+every language (one with a named pandas index aside, see below); the eager and the
+row-group (streaming) readers share it.
 
 ### Which columns are series
 
@@ -71,9 +72,11 @@ top-level column that is Float32/Float64, or a list of them, decides:
 - **A list column** (list-per-row): each list cell is one variable-length series.
 - **A scalar column, with other scalar Float32/Float64 columns** (one row per
   series): each row is a series of its values in the file's columns, in file
-  order, as a CSV row is read; string columns are not values. Any other column
-  among them (an integer id, say) is an error naming it: drop it with
-  `--skip-cols`, or read one column with `--column`.
+  order, as a CSV row is read; string columns are not values, nor is the index of
+  a pandas frame. Any other column among them (an integer id, say) is an error
+  naming it: drop it with `--skip-cols`, or read one column with `--column`.
+  MATLAB's reader does not see which named column is an index and leaves out only
+  an unnamed one, so for MATLAB write the frame with `to_parquet(path, index=False)`.
   `dtwcpp.io.save_dataset_parquet` writes this layout (a column per time step, and
   the series names in a `name` column); ragged series, and series of one value, it
   writes as a list column.

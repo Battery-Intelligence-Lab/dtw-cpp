@@ -56,8 +56,9 @@ void require_reader_options(std::optional<InputFormat> format, index_t skip_cols
  *   leading rows. `column` reads one column: a list is one series per row, a scalar one series. Otherwise the first
  *   Float32/Float64 column or list of them decides: a list is one series per row; a scalar the one series when it is
  *   the file's only Float32/Float64 column, else each row is a series of its values in the file's columns, string
- *   columns aside (any other column is an IOError naming it). One series is named by its file's stem; the rows by the
- *   file's first string column (a null: series_<index>), else series_<index>, numbered across a folder's files.
+ *   columns and a pandas index aside (any other column is an IOError naming it). One series is named by its file's
+ *   stem; the rows by the file's first string column (a null: series_<index>), else series_<index>, numbered across a
+ *   folder's files.
  * - Arrow IPC (dtwc::io::read_arrow_ipc, io/arrow_ipc.hpp, in every build): the series are the rows of the `data`
  *   column across every record batch, named by a Utf8/LargeUtf8 `name` column (else series_<index>); the schema
  *   metadata `ndim` gives the features per time step. The series are views of the file, read in place.
