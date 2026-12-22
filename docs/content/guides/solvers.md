@@ -55,8 +55,8 @@ solver.
 
 What the route does and does not establish:
 
-- On clustered instances the root gap was at most 0.1% on 40 of 40 test
-  instances; certification across the full UCR archive has not been run.
+- On clustered test instances the root gap is at most 0.1% on at least 36 of 40;
+  certification across the full UCR archive has not been run.
 - Reduced-cost fixing has no guaranteed floor: on 36 qualifying clustered test
   instances it eliminated 80.3% of the candidates on average (minimum 73.3%).
 - Fractional solutions are not generally half-integral (values of 1/4, 1/3, and

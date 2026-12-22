@@ -39,6 +39,8 @@ When $D_{ii} = 0$ and $D_{ij} \ge 0$ (every distance a `Problem` computes: DTW, 
 
 ### 2.1 When Is the Full Constraint Matrix Totally Unimodular?
 
+Proposition 2.1 and part 1 of section 2.2 use the diagonal form $y_i = x_{ii}$ of section 1.1, which is the form the MIP solvers are given.
+
 **Proposition 2.1.** *The constraint matrix of the $k$-medoids LP relaxation is totally unimodular (TU) if and only if $N \le 2$.*
 
 *Proof sketch.* For $N \le 2$, exhaustive cofactor expansion confirms all square submatrices have determinant in $\{-1, 0, +1\}$. For any $N \ge 3$, consider a directed facility odd cycle of length $n = 2m + 1 \ge 3$ (specifically $n = 3$ on indices $\{0, 1, 2\}$). Selecting the $2n$ rows $\{\text{Link}(0,1), \text{Assign}(1), \text{Link}(1,2), \text{Assign}(2), \dots, \text{Link}(n-1,0), \text{Assign}(0)\}$ and columns $\{x_{00}, x_{01}, x_{11}, x_{12}, \dots, x_{n-1,n-1}, x_{n-1,0}\}$ yields a $(2n) \times (2n)$ two-cyclic bidiagonal submatrix whose Laplace expansion down the first column gives

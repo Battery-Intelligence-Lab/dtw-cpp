@@ -50,9 +50,9 @@ skip-cols = 1
 # Field delimiter, one character; unset infers tab for .tsv/.txt, else ",".
 # delimiter = ","
 
-# Column to use as the time series values when loading from Parquet/Arrow IPC.
-# Leave unset (or empty) to use all numeric columns. Only valid for a
-# .parquet/.pq input; the CSV `input` above rejects it rather than ignoring it.
+# Column to read from a Parquet input (Parquet only: any other input, such as the CSV
+# `input` above, refuses it). If unset, the first float (or float-list) column
+# decides; see the Supported data page.
 # column = "Voltage"
 
 # Data type for in-memory storage.

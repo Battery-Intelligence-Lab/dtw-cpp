@@ -92,7 +92,7 @@ Canonical references for methods, algorithms, benchmarks, and software citations
 - Lloyd, S. P. (1982). Least squares quantization in PCM. *IEEE Transactions on Information Theory*, 28(2), 129–137. https://doi.org/10.1109/TIT.1982.1056489 — Iterative assignment-and-update centroid/medoid refinement (`cluster_by_kmedoids_lloyd`, `barycenter_kmeans`).
 - Park, H.-S., & Jun, C.-H. (2009). A simple and fast algorithm for K-medoids clustering. *Expert Systems with Applications*, 36(2), 3336–3341. https://doi.org/10.1016/j.eswa.2008.01.039 — Alternating/Lloyd-style k-medoids update step (`Problem.cpp`).
 - Lance, G. N., & Williams, W. T. (1967). A general theory of classificatory sorting strategies: 1. Hierarchical systems. *The Computer Journal*, 9(4), 373–380. https://doi.org/10.1093/comjnl/9.4.373 — Agglomerative linkage update recurrences (`hierarchical.cpp`).
-- Ward, J. H. (1963). Hierarchical grouping to optimize an objective function. *Journal of the American Statistical Association*, 58(301), 236–244. https://doi.org/10.1080/01621459.1963.10500845 — Ward minimum-variance linkage (`hierarchical.cpp`).
+- Ward, J. H. (1963). Hierarchical grouping to optimize an objective function. *Journal of the American Statistical Association*, 58(301), 236–244. https://doi.org/10.1080/01621459.1963.10500845 — Ward minimum-variance linkage, cited for why DTWC++ leaves it out (`hierarchical.hpp`).
 - Torgerson, W. S. (1952). Multidimensional scaling: I. Theory and method. *Psychometrika*, 17(4), 401–419. https://doi.org/10.1007/BF02288916 — Classical multidimensional scaling (`Result::plot` in Python/MATLAB).
 - Gower, J. C. (1966). Some distance properties of latent root and vector methods used in multivariate analysis. *Biometrika*, 53(3–4), 325–338. https://doi.org/10.1093/biomet/53.3-4.325 — Principal coordinate analysis (`Result::plot` in Python/MATLAB).
 - Day, W. H. E. & Edelsbrunner, H. (1984). Efficient algorithms for agglomerative hierarchical clustering methods. *Journal of Classification*, 1(1), 7–24. https://doi.org/10.1007/BF01890115 — The per-row nearest-neighbour cache of the hierarchical clustering (`hierarchical.cpp`).
@@ -183,8 +183,8 @@ Canonical references for methods, algorithms, benchmarks, and software citations
 
 ### Lower bounds, pruning, fast exact DTW (additions)
 
-- Wu, R. & Keogh, E. (2022). FastDTW is approximate and Generally Slower than the Algorithm it Approximates. *IEEE TKDE*, 34(8), 3779-3785 (also ICDE 2021). arXiv:2003.11246 — verbatim: "In any realistic data mining application, the approximate FastDTW is much slower than the exact DTW." Do not add FastDTW.
-- Herrmann, M. & Webb, G. I. (2021). Early abandoning and pruning for elastic distances including dynamic time warping (EAPruned). *Data Mining and Knowledge Discovery* 35(6). arXiv:2102.05221 — covers DTW, CDTW, WDTW, ERP, MSM, TWE; reference C++ impl: https://github.com/MonashTS/tempo (GPL — NOT ported). DTW-specific precursor: Herrmann & Webb (2020), Early Abandoning PrunedDTW, arXiv:2010.05371. **Exact-mode use:** seed the prune with UB = the cost of ONE concrete warping path (the diagonal/L-path); every optimal-path cell has partial-cost ≤ DTW ≤ UB, so pruning cells above UB is provably exact. The headline ~2.88× is NN-search with a tightening cutoff; exact all-pairs (diagonal UB, no NN cutoff) prunes only near-diagonal pairs — data-cohesion-dependent, not a flat multiplier. Composes with a Sakoe-Chiba band but a tight band already excises the prunable region. DTWC++ has no EAPruned kernel.
+- Wu, R. & Keogh, E. (2022). FastDTW is approximate and Generally Slower than the Algorithm it Approximates. *IEEE TKDE*, 34(8), 3779-3785 (also ICDE 2021). arXiv:2003.11246 — verbatim: "In any realistic data mining application, the approximate FastDTW is much slower than the exact DTW."
+- Herrmann, M. & Webb, G. I. (2021). Early abandoning and pruning for elastic distances including dynamic time warping (EAPruned). *Data Mining and Knowledge Discovery* 35(6). arXiv:2102.05221 — covers DTW, CDTW, WDTW, ERP, MSM, TWE; reference C++ impl: https://github.com/MonashTS/tempo (GPL). DTW-specific precursor: Herrmann & Webb (2020), Early Abandoning PrunedDTW, arXiv:2010.05371. DTWC++ has no EAPruned kernel.
 - Silva, D. F. & Batista, G. E. A. P. A. (2016). Speeding Up All-Pairwise Dynamic Time Warping Matrix Calculation (PrunedDTW). *SIAM SDM 2016*.
 - Tan, C. W., Petitjean, F., & Webb, G. I. (2019). Elastic bands across the path: A new framework and method to lower bound DTW (LB_Enhanced). *Proceedings of the 2019 SIAM International Conference on Data Mining*, 522–530. DOI `10.1137/1.9781611975673.59`; author preprint arXiv:1808.09617 (https://arxiv.org/pdf/1808.09617). **[confirmed from the SIAM record and complete preprint]** Theorem 3.1 supplies the elastic-cut crossing construction; Eq. 3.7 and Theorem 3.2 establish admissibility from disjoint selected sets. The paper explicitly calls `LB_Enhanced^1` uniformly tighter than LB_Keogh. DTWC++ has no LB_Enhanced bound.
 - Webb, G. I. & Petitjean, F. (2021). Tight lower bounds for Dynamic Time Warping (LB_Petitjean, LB_Webb). *Pattern Recognition*, 115, 107895. DOI `10.1016/j.patcog.2021.107895`; accepted preprint arXiv:2102.07076 (https://arxiv.org/pdf/2102.07076). **[confirmed from the journal record and complete preprint]** Theorem 2 and Eqs. 26–43 give the four-point bridge/correction condition and case partition; Algorithm 2 defines full LB_Webb with `MinLRPaths`, while the later `LB_Webb_NoLR` formula applies the bridge and corrections over all indices. The paper proves LB_Webb always at least LB_Keogh. Its Wafer table reports NoLR tightness 0.96904 versus full Webb 0.96891, so omitting `MinLRPaths` does not have a universal loosening direction.
@@ -228,9 +228,7 @@ Canonical references for methods, algorithms, benchmarks, and software citations
   binaries built by different supported toolsets requires a Redistributable at
   least as new as the newest toolset component, names null dereferences in
   mutex machinery as the failure mode, and documents
-  `_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR` as an escape hatch. An independent
-  investigation localizes the R2024b crash to this representation mismatch; the
-  macro itself remains runtime-unconfirmed in DTWC++.
+  `_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR` as an escape hatch.
 
 ## First-Order LP / PDLP
 
@@ -251,9 +249,6 @@ Canonical references for methods, algorithms, benchmarks, and software citations
   *Data Mining and Knowledge Discovery*, 31(1), 1–31.
   https://doi.org/10.1007/s10618-016-0455-0 — DTW_I (independent,
   per-channel sum) versus DTW_D (dependent, shared path); neither dominates.
-- TC-DTW is recorded once in the lower-bounds section above. Its
-  bound-tightening route remains deferred and is orthogonal to the DTW_I
-  distance deliverable.
 
 ## Arrow ingest
 
@@ -278,20 +273,5 @@ Canonical references for methods, algorithms, benchmarks, and software citations
   system call, so macOS (use `xctrace`/Instruments) and hosts that do not expose
   the PMU to guests cannot serve it.
 - Google Benchmark v1.10.0, `BENCHMARK_ENABLE_LIBPFM`:
-  https://github.com/google/benchmark/blob/v1.10.0/CMakeLists.txt#L43 — the option;
-  `CMakeLists.txt:344` runs `find_package(PFM REQUIRED)`, so a missing libpfm4
-  stops the configure rather than dropping the feature. `cmake/Modules/FindPFM.cmake`
-  searches for `libpfm` and `perfmon/pfmlib.h`. `src/CMakeLists.txt` links
-  `PFM::libpfm` and defines `HAVE_LIBPFM` only when `PFM_FOUND`.
-- Google Benchmark v1.10.0, `src/perf_counters.cc:304-319` — the no-`HAVE_LIBPFM`
-  stub: `kSupported = false`, `Initialize()` returns false, and `Create()` logs
-  `"Performance counters not supported."` for a non-empty request, then returns
-  `NoCounters()`. The benchmark still runs, still writes JSON, and still exits 0.
-- Google Benchmark v1.10.0, `src/benchmark_runner.cc:328-330` — the only runtime
-  guard, and it does not work: `BM_CHECK` (`src/check.h:84-98`) fires when its
-  argument is **false** (only where `NDEBUG` is not defined), and the argument is
-  `FLAGS_benchmark_perf_counters.empty() || (num_counters() == 0)`, which is false
-  precisely when counters were requested *and* successfully created. The attached
-  message, "Perf counters were requested but could not be set up.", describes the
-  opposite case. It is additionally unreachable for benchmarks that leave
-  `aggregation_report_mode()` at `ARM_Unspecified`.
+  https://github.com/google/benchmark/blob/v1.10.0/CMakeLists.txt#L43 — the option
+  `DTWC_BENCHMARK_PMU` sets.

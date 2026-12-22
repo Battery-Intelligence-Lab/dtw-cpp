@@ -9,7 +9,7 @@ DTWC++ includes scripts for building and testing on SLURM-managed HPC clusters. 
 
 ## Prerequisites
 
-- SSH access to a SLURM cluster (`ssh` and `rsync` — both ship with Git Bash on Windows)
+- SSH access to a SLURM cluster (`ssh` and `scp`, both shipped with Git Bash on Windows; `rsync` is used when present)
 - Cluster modules: a C++20-capable GCC or Clang (the scripts load `GCC/13.2.0`), CMake >= 3.26, and optionally CUDA >= 12.0 (for GPU builds)
 
 ## Configuration
@@ -102,7 +102,8 @@ job runs `dtwc_cl --config job.toml --output results/cluster_<job id>`. The clus
 `dtwc_cl` build, made once from a source checkout with `upload` and `build` as above: CPU
 runs use `build-htc-cpu`, `device="hpc:gpu"` runs `build-htc-gpu`. A key that build does not
 know, say one a newer `dtwcpp` writes, fails the job and names the key in
-`logs/cluster_<job id>.err` under `SLURM_REMOTE_BASE/src`.
+`logs/cluster_<job id>.err` under `SLURM_REMOTE_BASE/src`. A job requests 30 minutes, 8 CPUs and
+4 GB per CPU; neither Python nor `.env` changes these.
 
 `device="hpc:gpu"` asks SLURM for any GPU of compute capability 8.0 or newer.
 `gpu_device=` names one, and the run uses the build made for it:

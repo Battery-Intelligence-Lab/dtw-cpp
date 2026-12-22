@@ -9,6 +9,8 @@ DTWC++ exposes six alternatives to standard DTW. DDTW, WDTW, ADTW, and
 Soft-DTW alter DTW preprocessing or recurrence; MSM and TWE are standalone
 elastic metrics with their own dynamic programs.
 
+> **Comparing with other libraries.** The WDTW, ADTW and Soft-DTW distances here take the pointwise cost $|x_i - y_j|$, and another metric is refused. The ADTW and Soft-DTW papers work with the squared difference, and libraries such as `aeon` use the square for all three, so their values are not comparable with these. WDTW's weights differ as well: DTWC++ centres them at half the largest deviation (the longer length minus one), `aeon` at half the length.
+
 ## DDTW (Derivative DTW)
 
 **Reference:** Keogh & Pazzani, "Derivative Dynamic Time Warping," SIAM SDM, 2001 ([DOI](https://doi.org/10.1137/1.9781611972719.1)).

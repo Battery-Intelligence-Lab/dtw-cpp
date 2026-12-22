@@ -226,7 +226,7 @@ class SlurmRemoteRunner:
         from dtwcpp import DeviceError
         if _find_bash() is None:
             raise DeviceError(
-                "device='hpc' needs bash: on Windows install Git Bash (ships ssh + rsync)."
+                "device='hpc' needs bash: on Windows install Git Bash (ships ssh and scp)."
             )
         if not os.path.isfile(self.wrapper):
             raise DeviceError(

@@ -227,18 +227,11 @@ A forced share does not reach every slab of a fill:
 - Where no slab holds both calibration units, the forced share applies to every slab.
 - In the calibrating slab any share above 0 keeps the GPU's calibration tile-rows (a
   forced 0.001 still gives the GPU those).
-- A slab of one tile-row goes whole to one device, the one the share favours (the GPU
-  above a half, the CPU at or below it): a checkpoint interval at or below the tile-row's
-  height and a small N give the GPU everything or nothing there, and so do a mapped
-  fill's slabs from the row where two tile-rows no longer fit a slab. A tile-row of
-  `h` rows at row `r` holds `h * r` entries, so that is `r` above the slab's bytes over
-  `2 * h` entries. With 1 GiB slabs, a float64 matrix and float64 series of L samples,
-  `h` is 65,536 / L rows, lowered to 2^27 / N where N series exceed 2,048 L (so that the
-  last tile-row fits a slab): the rows past about 1,024 L, or past N / 2 for such an N,
-  which is no slab of a matrix under 1,024 L rows and at most three quarters of the
-  entries of a taller one. At the recorded ratio that is the CPU under FP64 and the GPU
-  under FP32.
-  `-v` reports how many entries the GPU filled.
+- A slab that holds only one tile-row cannot be split. It goes whole to the GPU if the
+  share is above 0.5, and to the CPU otherwise. This happens with a short checkpoint
+  interval, with small N, and in the later rows of a large memory-mapped fill, where two
+  tile-rows no longer fit in one slab. So a forced share may not be the fraction the GPU
+  actually fills; `-v` reports how many entries it filled.
 
 ### What the split changes
 

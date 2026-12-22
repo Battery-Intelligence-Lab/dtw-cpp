@@ -1,12 +1,19 @@
-# Changelog {#changelog}
-
-[TOC]
+# Changelog
 
 This changelog contains a non-exhaustive list of new features and notable bug-fixes (not all bug-fixes will be listed).
 
 
 <br/><br/>
-# DTWC++ v2.0.0
+# DTWC++ v2.0.0 (YYYY-MM-DD)
+
+Since v1.0.0, in short:
+- A Python package (`pip install dtwcpp`) and a MATLAB interface, beside the C++ library and `dtwc_cl`.
+- Seven distances (DTW, DDTW, WDTW, ADTW, Soft-DTW, MSM, TWE), multivariate series and missing data.
+- New methods: FasterPAM, FastCLARA, OneBatchPAM, hierarchical, TADPole, LR-core; `auto` (FasterPAM or FastCLARA).
+- GPU support: CUDA (build from source) and Metal (macOS).
+- Large data: memory-mapped matrices, checkpoints, `--ram-limit`, Arrow and Parquet input.
+- Breaking: `dtwc_cl` needs `-i` and `-k`, and its output files have new names.
+- Breaking: the C++ API is renamed, and C++20 and OpenMP are required.
 
 For upgrading v1.0.0 code and CLI scripts, see the [migration guide](docs/content/guides/migration.md). Users requiring exact v1.0.0 API/CLI compatibility can stay on the `dtwcpp-v1` branch (`git checkout dtwcpp-v1`) or the `v1.0.0` tag. The full development history stays in git (`git log v1.0.0..`).
 
@@ -23,7 +30,7 @@ For upgrading v1.0.0 code and CLI scripts, see the [migration guide](docs/conten
 
 Recorded, workload-specific numbers live in the [UCR benchmark ledger](benchmarks/ucr_benchmark_results.md). Key optimizations in v2.0.0:
 
-- **SIMD & Linear-Space Recurrences:** Register-blocked packed lanes (`PackedLanesPanel`, 128-byte lanes on x86-64 and AArch64; 64-byte under MSVC x64 and WebAssembly SIMD128) vectorize equal-length and ragged unbanded Standard DTW, DDTW, `Interpolate`, FastCLARA assignment, and OneBatchPAM without inner-loop library calls or per-pair heap allocations; full DTW and Soft-DTW use $O(m)$ rolling columns instead of $O(nm)$ matrices (512 MB $\to$ MB scale on long series); Windows release wheels and `dtwc_cl.exe` ship compiled with `clang-cl` + LLVM `libomp`.
+- **SIMD & Linear-Space Recurrences:** Register-blocked packed lanes (`PackedLanesPanel`, 128-byte lanes on x86-64 and AArch64; 64-byte under MSVC x64 and WebAssembly SIMD128) vectorize equal-length and ragged unbanded Standard DTW, DDTW, `Interpolate`, FastCLARA assignment, and OneBatchPAM without inner-loop library calls or per-pair heap allocations; Soft-DTW keeps one rolling column, $O(\min(m,n))$ memory; Windows release wheels and `dtwc_cl.exe` ship compiled with `clang-cl` + LLVM `libomp`.
 - **Cache-Blocked, Slab & Matrix-Free Execution:** Tile-row/slab matrix fills read ahead mapped `.dtwm` slabs without NaN-prefill overhead, FastPAM swap evaluates candidates in cache-line blocks with `dtwc::run` using all available OpenMP threads by default, `lrcore` parallelizes dual ascent across OpenMP threads, and `davies_bouldin`/`inertia`/`clara` avoid full $O(N^2)$ distance matrices.
 - **GPU & Zero-Copy Ingest:** CUDA packed-triangle fills, band-clipped wavefronts, and 3-stream FastCLARA overlap eliminate redundant host/device staging; Arrow IPC views (`set_view_data`) and direct C-contiguous 2-D/3-D NumPy buffer `memcpy` avoid list boxing; CUDA/CPU FP64 `L1` results match bit for bit.
 

@@ -19,7 +19,7 @@ A build from source tunes for the machine it is built on (`-DDTWC_ARCH_LEVEL=nat
 
 ## CLI release archives
 
-A release's Windows archive (`dtwc-<version>-Windows-AMD64.zip`) holds two builds of the command line interface in `bin/`: `dtwc_cl.exe`, built by clang-cl, and `dtwc_cl_msvc.exe`, built by MSVC. In our tests on an Intel Core Ultra 9 285, `dtwc_cl.exe` filled the distance matrices of equal-length series about 4× faster than `dtwc_cl_msvc.exe` with 24 threads (about 8× on one thread), so we recommend `dtwc_cl.exe`; if it gives you trouble, `dtwc_cl_msvc.exe` takes the same arguments. Each runs from the unpacked folder without the Visual C++ Redistributable: `bin/` holds the runtime DLLs they import, the Visual C++ runtime and each one's OpenMP runtime (LLVM's `libomp.dll` for `dtwc_cl.exe`, MSVC's `vcomp140.dll` for `dtwc_cl_msvc.exe`).
+A release's Windows archive (`dtwc-<version>-Windows-AMD64.zip`) holds two builds of the command line interface in `bin/`: `dtwc_cl.exe`, built by clang-cl, and `dtwc_cl_msvc.exe`, built by MSVC. In our tests, `dtwc_cl.exe` filled the distance matrices of equal-length series several times faster than `dtwc_cl_msvc.exe`, so we recommend `dtwc_cl.exe`; if it gives you trouble, `dtwc_cl_msvc.exe` takes the same arguments. Each runs from the unpacked folder without the Visual C++ Redistributable: `bin/` holds the runtime DLLs they import, the Visual C++ runtime and each one's OpenMP runtime (LLVM's `libomp.dll` for `dtwc_cl.exe`, MSVC's `vcomp140.dll` for `dtwc_cl_msvc.exe`).
 
 The Linux CLI archive (`dtwc-<version>-Linux-x86_64.tar.gz`) is built with Clang inside a `manylinux_2_28` (AlmaLinux 8) container at `x86-64-v3` and bundles `libhighs` and LLVM's `libomp` under `lib/` (resolved via `$ORIGIN/../lib`). It runs on Linux distributions with `glibc >= 2.28` and `libstdc++` supporting `GLIBCXX_3.4.25` (such as RHEL/AlmaLinux/Rocky 8+, Ubuntu 20.04+, Debian 10+, and typical HPC compute nodes) without requiring a system OpenMP package.
 
@@ -153,6 +153,12 @@ pytest tests/python/ -v
 
 `pip install .` works too — both use `pyproject.toml` (scikit-build-core + nanobind). Wheels target Python 3.9–3.15+ across Linux (`x86_64`, `aarch64`), macOS (`arm64`), and Windows (`AMD64`), using the `cp312-abi3` stable ABI for Python 3.12+ (and per-version wheels for 3.9–3.11). The wheel links no HiGHS: exact MIP clustering (`method="mip"`) solves with `highspy`, which `dtwcpp` installs automatically.
 
+`result.plot()` needs `matplotlib`, Parquet files need `pyarrow` and HDF5 files need `h5py`. They are extras:
+
+```bash
+pip install "dtwcpp[plot,parquet,hdf5]"
+```
+
 The wheels carry LLVM's OpenMP runtime (`libomp`) on every platform. A process that also loads Intel's OpenMP runtime (`libiomp5`, as PyTorch and MKL builds do) can abort with "OMP: Error #15"; keep such work in a separate process.
 
 To build from source with GPU support:
@@ -165,6 +171,17 @@ A build from source targets x86-64-v3 like the wheels (see [CPU requirement](#cp
 
 ```bash
 uv pip install . --config-settings=cmake.define.DTWC_ARCH_LEVEL=native
+```
+
+### Platforms without a wheel
+
+The wheels are for Linux x86_64 and aarch64 (glibc 2.27 or newer), Windows x86_64 and Apple Silicon Macs (macOS 13.3 or newer). There is none for Intel Macs, musl Linux (Alpine), Windows on ARM or free-threaded Python. There `pip install dtwcpp` builds the source distribution, which needs a C++20 compiler, OpenMP and network access (the build downloads pinned sources, llfio and cpuinfo among them). CI builds none of these four, so treat them as untested.
+
+On an Intel Mac (macOS 13.3 or newer), install LLVM's OpenMP runtime first and point CMake at it (this route is untested too):
+
+```bash
+brew install libomp
+OpenMP_ROOT=$(brew --prefix libomp) pip install dtwcpp
 ```
 
 ## GPU Acceleration

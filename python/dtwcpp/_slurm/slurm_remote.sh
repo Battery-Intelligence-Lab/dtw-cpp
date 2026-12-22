@@ -7,7 +7,7 @@
 # SLURM remote helper behind device='hpc': test the connection, submit a run
 # directory, watch the queue, download results.
 #
-# Requires: ssh, rsync (both available in Git Bash on Windows).
+# Requires: ssh and scp (both shipped with Git Bash on Windows); rsync is used when present.
 # Reads configuration from .env in the project directory: $DTWC_REPO_ROOT, else
 # the working directory. This file ships inside the dtwcpp package, which is how
 # device='hpc' finds it from an installed wheel; in a checkout,

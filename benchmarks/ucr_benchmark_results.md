@@ -2,7 +2,7 @@
 
 Full DTW k-medoids clustering (Lloyd iteration) on 126 of the 128 UCR time series datasets ([Dau et al., 2019](https://doi.org/10.1109/JAS.2019.1911747)), using the `_TRAIN.tsv` split and excluding `DodgerLoopDay` and `MelbournePedestrian` (which contain missing NaN values in `_TRAIN`).
 Distance matrices computed via brute-force DTW (L1 norm, no banding).
-All results from Oxford ARC HTC cluster, 2026-04-09.
+All results from Oxford ARC HTC cluster, 2026-04-09, before the final 2.0.0 kernels.
 
 ## Hardware
 

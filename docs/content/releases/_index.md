@@ -5,4 +5,4 @@ weight: 80
 
 # Releases
 
-- [DTWC++ 2.1 milestone](2.1-milestone/)
+- [DTWC++ 2.0.0](2.0.0/)
